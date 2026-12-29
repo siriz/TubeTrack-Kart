@@ -5,6 +5,7 @@
 import { YouTubePlayer } from '../source/youtube.js';
 import { steps, why } from '../ui/guide.js';
 import { lang, t } from '../ui/lang.js';
+import { note } from '../visits/visits.js';
 import { markBlocked, rememberVideo } from './videos.js';
 
 const TITLE_GONE = 2.5; // s after the start: the player has hidden the title and its controls
@@ -128,6 +129,7 @@ export class YouTubeTab {
       videoKey: `yt:${this.video.id}`,
       lengthSec: this.lengthSec,
       remote: this.#remote(),
+      note: (did, data) => note(`kart_${did}_youtube`, data),
       exit: () => this.exit(),
     };
     // The click may still count, unless the user took more than a few seconds to answer.

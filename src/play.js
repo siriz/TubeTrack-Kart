@@ -18,6 +18,7 @@ async function start() {
     title: game.title,
     videoKey: game.videoKey,
     lengthSec: game.lengthSec,
+    onNote: (did, data) => window.opener?.ttkGame?.note(did, data),
     onExit: () => {
       window.opener?.ttkGame?.exit();
       window.close();

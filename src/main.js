@@ -6,6 +6,7 @@ import { Menu } from './ui/menu.js';
 import { Session } from './app/session.js';
 import { YouTubeTab, missingForYouTube } from './app/youtubeTab.js';
 import { LocalSource } from './source/localSource.js';
+import { note, startCounting } from './visits/visits.js';
 
 const root = document.getElementById('app');
 let menu = null;
@@ -36,7 +37,7 @@ async function raceFile(file) {
   const lengthSec = leaveMenu();
   root.className = 'play';
   document.title = `${file.name} - TubeTrack Kart`;
-  const session = new Session(root, { title: file.name, videoKey: `file:${file.name}:${file.size}`, lengthSec, onExit: showMenu });
+  const session = new Session(root, { title: file.name, videoKey: `file:${file.name}:${file.size}`, lengthSec, onExit: showMenu, onNote: (did, data) => note(`kart_${did}_file`, data) });
   try {
     await session.prepare();
     if (session.closed) return;
@@ -63,3 +64,4 @@ function raceVideo(video) {
 }
 
 showMenu();
+startCounting();

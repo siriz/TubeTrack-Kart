@@ -68,6 +68,10 @@ npm run dev
 
 3Dモデルを作り直す: `blender -b -P tools/blender/build_assets.py`
 
+## 訪問の記録
+
+公開ページ(siriz.github.io)では、Google アナリティクスで訪問、レースの開始と完走、順位、YouTubeか自分の動画か、言語を数えています。どの動画か(タイトル、リンク、ファイル名)、検索語、共有した画面は送信しません。スタート画面のいちばん下の**プライバシー**でオフにでき、ヨーロッパでは自分でオンにしない限り記録しません。自分のパソコンで動かした場合は、何も送信しません。
+
 ## クレジット
 
 - 画像内のドライブ映像: [UK-Road-DashCam](https://huggingface.co/datasets/aap9002/UK-Road-DashCam) (MIT)、[Stereo-Road-Curvature-Dashcam](https://huggingface.co/datasets/aap9002/Stereo-Road-Curvature-Dashcam) (CC0)、いずれもaap9002。位置情報を切り取り、ナンバープレートをぼかしています。

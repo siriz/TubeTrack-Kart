@@ -13,7 +13,7 @@ import { Sound } from '../ui/sound.js';
 import { DebugView } from '../ui/debugView.js';
 import { ICONS } from '../ui/icons.js';
 import { controls, moreKeys } from '../ui/guide.js';
-import { number, t } from '../ui/lang.js';
+import { lang, number, t } from '../ui/lang.js';
 import { saveScore } from './videos.js';
 
 const TURBO_RATE = 1.25;
@@ -26,14 +26,15 @@ const BEHIND_MAX = 8; // s to wait for that: a slow computer never gets there
 export class Session {
   /**
    * @param root empty element that fills the window
-   * @param opts { title, videoKey, lengthSec, onExit() }
+   * @param opts { title, videoKey, lengthSec, onExit(), onNote(did, data) }: onNote counts races (visits/visits.js)
    */
-  constructor(root, { title = '', videoKey = '', lengthSec = 180, onExit }) {
+  constructor(root, { title = '', videoKey = '', lengthSec = 180, onExit, onNote }) {
     this.root = root;
     this.title = title;
     this.videoKey = videoKey;
     this.lengthSec = lengthSec;
     this.onExit = onExit;
+    this.onNote = onNote;
     this.state = 'load'; // load → measure → race → (result) …
     this.paused = false;
     root.innerHTML = `
@@ -141,7 +142,11 @@ export class Session {
     this.hud.update(race, source.shownRate, dt, this.input);
     this.sound.update(race);
     if (this.debug.on) this.debug.draw(tl, this.course, race.pose, at, this.#describe(tl), false);
-    for (const e of race.events) if (e.type === 'finish') this.resultAt = now + 1800;
+    for (const e of race.events) {
+      if (e.type !== 'finish') continue;
+      this.resultAt = now + 1800;
+      this.onNote?.('finish', { rank: race.finalRank, language: lang() });
+    }
     if (this.resultAt && now > this.resultAt) {
       this.resultAt = 0;
       this.#result();
@@ -201,6 +206,7 @@ export class Session {
     this.hud.reset(this.race);
     this.el.result.hidden = true;
     this.over = false;
+    this.onNote?.('start', { language: lang() });
   }
 
   // ───────────────────────────── result ─────────────────────────────

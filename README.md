@@ -68,6 +68,10 @@ npm run dev
 
 3D 모델 다시 만들기: `blender -b -P tools/blender/build_assets.py`
 
+## 방문 기록
+
+공개된 페이지(siriz.github.io)는 Google 애널리틱스로 방문과 레이스 시작·완주, 순위, YouTube인지 내 동영상인지, 언어를 셉니다. 어떤 영상인지(제목, 링크, 파일 이름), 검색어, 공유한 화면은 보내지 않습니다. 시작 화면 맨 아래 **방문 기록 안내**에서 끌 수 있고, 유럽에서는 직접 켜야만 기록합니다. 내 컴퓨터에서 실행하면 아무것도 보내지 않습니다.
+
 ## 출처
 
 - 사진 속 주행 영상: [UK-Road-DashCam](https://huggingface.co/datasets/aap9002/UK-Road-DashCam) (MIT), [Stereo-Road-Curvature-Dashcam](https://huggingface.co/datasets/aap9002/Stereo-Road-Curvature-Dashcam) (CC0), 모두 aap9002. 위치 정보를 잘라 내고 번호판을 흐리게 했습니다.

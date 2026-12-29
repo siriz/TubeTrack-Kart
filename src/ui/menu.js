@@ -3,6 +3,7 @@
 import { ICONS } from './icons.js';
 import { LANGS, lang, number, setLang, t } from './lang.js';
 import { controls, moreKeys, steps, why } from './guide.js';
+import { openNotice } from '../visits/notice.js';
 import { parseYouTubeUrl } from '../source/youtube.js';
 import { PRESETS, apiKey, bestScore, clockText, isBlocked, presetTitle, recentVideos, searchPage, searchYouTube, setApiKey, thumbnail } from '../app/videos.js';
 
@@ -63,6 +64,7 @@ const layout = () => `
     ${controls()}
     ${moreKeys()}
   </section>
+  <footer><button type="button" data-id="privacy">${t('privacy.label')}</button></footer>
 </main>`;
 
 export class Menu {
@@ -115,6 +117,7 @@ export class Menu {
       else this.#show(this.tab);
     });
     for (const b of root.querySelectorAll('[data-tab]')) b.addEventListener('click', () => this.#show(b.dataset.tab));
+    el.privacy.addEventListener('click', openNotice);
     addEventListener('paste', this.#paste);
     addEventListener('dragover', this.#over);
     addEventListener('dragleave', this.#leave);

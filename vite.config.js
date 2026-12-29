@@ -11,7 +11,7 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: true,
     chunkSizeWarningLimit: 900,
-    // index.html: menu and YouTube player. play.html: the game window next to it.
-    rolldownOptions: { input: ['index.html', 'play.html'] },
+    // index.html: menu and YouTube player. play.html: the game window next to it. visits.html: counts visits.
+    rolldownOptions: { input: ['index.html', 'play.html', 'visits.html'] },
   },
 });

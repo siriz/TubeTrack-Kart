@@ -73,6 +73,15 @@ const TEXT = {
     stat: { coins: '코인', passed: '진짜 차 추월', near: '아슬아슬 추월', combo: '최고 콤보', crashes: '부딪힘' },
     // AI view
     ai: (o) => [`AI ${o.backend ?? '꺼짐'} ${o.modelMs}ms, 초당 ${o.modelHz}번 · 움직임 ${o.motionMs}ms, 초당 ${o.motionHz}번 · 화면 ${o.fps}fps`, o.cam ? `소실점 x ${o.cam.x} 지평선 ${o.cam.y} · 카메라 높이 ${o.cam.h}m · 장면 전환 ${o.cuts}번` : `자동 보정 중 ${o.progress}%`, `앞서 읽은 길 ${o.lead === null ? '끝까지' : `${o.lead}초`} · 영상 속 속도 ${o.speed}km/h${o.cars === null ? '' : ` · 진짜 차 ${o.cars}대`}`],
+    privacy: {
+      label: '방문 기록 안내', close: '닫기', allow: '이 브라우저의 방문 기록하기', google: 'Google이 데이터를 사용하는 방법',
+      why: '게임을 얼마나 즐기는지 알고 고치기 위해 Google 애널리틱스를 사용합니다.',
+      facts: [
+        ['기록하는 것', '게임 방문, 레이스를 시작하고 끝낸 것과 순위, YouTube로 했는지 내 동영상으로 했는지, 언어, 기기와 브라우저 종류, 대략적인 지역, 들어온 사이트나 링크.'],
+        ['기록하지 않는 것', '어떤 영상인지(제목, 링크, 파일 이름), 검색어, 공유한 화면, 이름, 이메일 주소. 유럽에서 방문하시면 위 스위치를 켜지 않는 한 아무것도 기록하지 않습니다.'],
+        ['보관', '방문별 기록은 Google이 최대 14개월 보관합니다. 쿠키로 이 브라우저를 90일 동안 알아봅니다. 스위치는 siriz.github.io의 포트폴리오와 함께 적용됩니다.'],
+      ],
+    },
   },
 
   en: {
@@ -135,6 +144,15 @@ const TEXT = {
     next: 'Race on', recordNew: 'New record!', recordBefore: (n) => `New record! (was ${n})`, recordFirst: 'First record on this video!', recordIs: (n) => `Record ${n}`,
     stat: { coins: 'Coins', passed: 'Real cars passed', near: 'Close calls', combo: 'Best combo', crashes: 'Crashes' },
     ai: (o) => [`AI ${o.backend ?? 'off'} ${o.modelMs} ms, ${o.modelHz}/s · motion ${o.motionMs} ms, ${o.motionHz}/s · screen ${o.fps} fps`, o.cam ? `vanishing point x ${o.cam.x} horizon ${o.cam.y} · camera height ${o.cam.h} m · ${o.cuts} scene cuts` : `calibrating ${o.progress}%`, `road known ahead ${o.lead === null ? 'to the end' : `${o.lead} s`} · speed in the video ${o.speed} km/h${o.cars === null ? '' : ` · ${o.cars} real cars`}`],
+    privacy: {
+      label: 'Privacy', close: 'Close', allow: 'Record visits from this browser', google: 'How Google uses this data',
+      why: 'To learn how much the game is played and to improve it, this site uses Google Analytics.',
+      facts: [
+        ['Recorded', 'Your visit, races started and finished and your place, whether you raced a YouTube video or your own file, the language, your kind of device and browser, your approximate location, and the site or link that brought you here.'],
+        ['Not recorded', 'Which video it was (title, link or file name), search words, the shared picture, your name, your e-mail address. Visits from Europe are not recorded at all, unless you turn on the switch above.'],
+        ['Kept', 'Google keeps the record of each visit for up to 14 months. A cookie recognises this browser for 90 days. The switch also counts for the portfolio at siriz.github.io.'],
+      ],
+    },
   },
 
   ja: {
@@ -197,6 +215,15 @@ const TEXT = {
     next: '続けてもう1レース', recordNew: 'この動画の最高記録！', recordBefore: (n) => `この動画の最高記録！ (前回 ${n}点)`, recordFirst: 'この動画の初記録！', recordIs: (n) => `最高記録 ${n}点`,
     stat: { coins: 'コイン', passed: '追い越した車', near: 'ギリギリ', combo: '最高コンボ', crashes: '衝突' },
     ai: (o) => [`AI ${o.backend ?? 'オフ'} ${o.modelMs}ms、毎秒${o.modelHz}回 · 動き ${o.motionMs}ms、毎秒${o.motionHz}回 · 画面 ${o.fps}fps`, o.cam ? `消失点 x ${o.cam.x} 地平線 ${o.cam.y} · カメラの高さ ${o.cam.h}m · 場面転換 ${o.cuts}回` : `自動調整中 ${o.progress}%`, `先に読んだ道 ${o.lead === null ? '最後まで' : `${o.lead}秒`} · 動画の速度 ${o.speed}km/h${o.cars === null ? '' : ` · 本物の車 ${o.cars}台`}`],
+    privacy: {
+      label: 'プライバシー', close: '閉じる', allow: 'このブラウザからの訪問を記録する', google: 'Googleによるデータの使用',
+      why: 'ゲームがどれくらい遊ばれているかを知り、改善するために、Google アナリティクスを使っています。',
+      facts: [
+        ['記録すること', 'ゲームへの訪問、レースの開始と完走と順位、YouTubeか自分の動画か、言語、端末とブラウザの種類、おおよその地域、訪問元のサイトやリンク。'],
+        ['記録しないこと', 'どの動画か（タイトル、リンク、ファイル名）、検索語、共有した画面、お名前、メールアドレス。ヨーロッパからの訪問は、上のスイッチを入れない限り、何も記録しません。'],
+        ['保存', '訪問ごとの記録は、Googleが最長14カ月保存します。Cookieにより、このブラウザを90日間識別します。スイッチは siriz.github.io のポートフォリオにも適用されます。'],
+      ],
+    },
   },
 };
 

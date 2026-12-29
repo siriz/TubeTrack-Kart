@@ -68,6 +68,10 @@ npm run dev
 
 To rebuild the 3D models: `blender -b -P tools/blender/build_assets.py`
 
+## Visits
+
+The published page (siriz.github.io) uses Google Analytics to count visits, races started and finished, the place, whether it was a YouTube video or your own file, and the language. Which video it was (title, link, file name), search words and the shared picture are never sent. **Privacy** at the bottom of the start page turns it off; in Europe nothing is recorded unless you turn it on. A copy run on your own computer sends nothing.
+
 ## Credits
 
 - Driving footage in the pictures: [UK-Road-DashCam](https://huggingface.co/datasets/aap9002/UK-Road-DashCam) (MIT) and [Stereo-Road-Curvature-Dashcam](https://huggingface.co/datasets/aap9002/Stereo-Road-Curvature-Dashcam) (CC0), both by aap9002. Location data was cropped out and number plates were blurred.
