@@ -2,6 +2,8 @@
 // so they are kept as a short compressed queue in memory (WebCodecs, hardware codec when there is
 // one) and thrown away as soon as they were shown. Nothing is stored or sent anywhere.
 
+import { t } from '../ui/lang.js';
+
 const KEY_EVERY = 1.0; // s between key frames
 const READY_MAX = 7; // decoded frames waiting (hardware decoders own few surfaces)
 const FEED_AHEAD = 0.3; // s of decoding ahead of the picture
@@ -44,7 +46,7 @@ export class DelayLine {
       this.encoder.configure(config);
       return;
     }
-    throw new Error('이 브라우저에는 영상을 잠깐 담아 둘 코덱(WebCodecs)이 없습니다.');
+    throw new Error(t('noCodec'));
   }
 
   /** Takes a live frame (the caller keeps and closes it). t in seconds. */

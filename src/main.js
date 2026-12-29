@@ -13,8 +13,16 @@ let menu = null;
 function showMenu(message = '') {
   document.title = 'TubeTrack Kart';
   root.className = '';
-  menu = new Menu(root, { file: raceFile, video: raceVideo });
+  menu = new Menu(root, { file: raceFile, video: raceVideo, language: changeLanguage });
   menu.error(message);
+}
+
+/** The same page again, in the language just chosen. */
+function changeLanguage() {
+  const y = scrollY;
+  menu.dispose();
+  showMenu();
+  scrollTo(0, y);
 }
 
 function leaveMenu() {

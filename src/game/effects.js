@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 
-const MAX = 420;
+const MAX = 900;
 const SPARK = {};
 
 export class Particles {

@@ -1,81 +1,98 @@
 // The start page: where the drive comes from. YouTube link, search, picks, videos raced before, or a file.
 
 import { ICONS } from './icons.js';
+import { LANGS, lang, number, setLang, t } from './lang.js';
+import { controls, moreKeys, steps, why } from './guide.js';
 import { parseYouTubeUrl } from '../source/youtube.js';
-import { PRESETS, apiKey, bestScore, clockText, isBlocked, recentVideos, searchPage, searchYouTube, setApiKey, thumbnail } from '../app/videos.js';
+import { PRESETS, apiKey, bestScore, clockText, isBlocked, presetTitle, recentVideos, searchPage, searchYouTube, setApiKey, thumbnail } from '../app/videos.js';
 
 const LENGTH = 'ttk.length';
-const LAYOUT = `
+const LENGTHS = [120, 180, 300];
+const BASE = import.meta.env.BASE_URL;
+
+const layout = () => `
 <main class="menu">
+  <div class="sky" aria-hidden="true"><i class="rays"></i><i class="cloud a"></i><i class="cloud b"></i><i class="cloud c"></i><i class="hill far"></i><i class="hill"></i></div>
   <header>
-    <div>
-      <h1>TubeTrack <em>Kart</em></h1>
-      <p class="lead">주행 영상 속 도로가 그대로 레이싱 트랙이 됩니다. 영상을 하나 고르세요.</p>
-    </div>
-    <label class="length">한 판 길이
-      <select data-id="length"><option value="120">2분</option><option value="180">3분</option><option value="300">5분</option></select>
-    </label>
+    <nav class="pick langs" aria-label="${t('language')}"><span class="icon">${ICONS.globe}</span>${Object.entries(LANGS).map(([k, name]) => `<button type="button" lang="${k}" data-lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</nav>
+    <h1><img src="${BASE}logo.svg" alt="TubeTrack Kart" width="836" height="380" /></h1>
+    <img class="hero" src="${BASE}kart.webp" alt="" width="720" height="469" />
+    <p class="lead">${t('lead')}</p>
   </header>
   <p class="error" data-id="error" role="alert" hidden></p>
   <div class="sources">
-    <section class="box">
-      <h2><span class="icon">${ICONS.link}</span>YouTube 링크</h2>
-      <p>주소를 붙여 넣으세요. 이 화면 아무 데나 Ctrl+V 하거나, YouTube에서 영상을 끌어다 놓아도 됩니다.</p>
-      <form class="row" data-id="linkForm">
-        <input type="text" data-id="link" placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube 주소" autocomplete="off" spellcheck="false" />
-        <button class="primary">달리기</button>
+    <section class="panel red">
+      <h2><span class="icon">${ICONS.link}</span>${t('linkTitle')}</h2>
+      <form class="row big" data-id="linkForm">
+        <input type="text" data-id="link" placeholder="${t('linkHere')}" aria-label="${t('linkLabel')}" autocomplete="off" spellcheck="false" />
+        <button class="primary">${t('go')}</button>
       </form>
+      ${steps()}
+      ${why()}
     </section>
-    <section class="box">
-      <h2><span class="icon">${ICONS.file}</span>내 동영상 파일</h2>
+    <section class="panel blue">
+      <h2><span class="icon">${ICONS.file}</span>${t('fileTitle')}</h2>
       <div class="drop">
-        <input type="file" data-id="file" accept="video/*,.mp4,.webm,.mkv,.mov" aria-label="동영상 파일 고르기" />
-        <b>파일을 고르거나 여기에 끌어다 놓기</b>
-        <small>화면 공유 없이 바로 달립니다. 블랙박스 영상도 됩니다.</small>
+        <input type="file" data-id="file" accept="video/*,.mp4,.webm,.mkv,.mov" aria-label="${t('fileLabel')}" />
+        <span class="icon">${ICONS.file}</span>
+        <b class="button">${t('fileDrop')}</b>
+        <small>${t('fileSub')}</small>
       </div>
+      <div class="pick length" role="group" aria-label="${t('length')}"><span>${t('length')}</span>${LENGTHS.map((s) => `<button type="button" data-length="${s}">${t('minutes', s / 60)}</button>`).join('')}</div>
     </section>
   </div>
-  <section class="videos">
+  <section class="panel gold videos">
     <div class="tabs">
-      <button data-tab="picks">추천 영상</button>
-      <button data-tab="recent">달려 본 영상</button>
-      <button data-tab="found" hidden>검색 결과</button>
-      <form class="row" data-id="searchForm">
-        <input type="search" data-id="query" placeholder="YouTube에서 찾기 (예: 제주 해안도로)" aria-label="YouTube 검색어" />
-        <button><span class="icon">${ICONS.search}</span>찾기</button>
-      </form>
+      <button data-tab="picks">${t('picks')}</button>
+      <button data-tab="recent">${t('recent')}</button>
+      <button data-tab="found" hidden>${t('found')}</button>
     </div>
+    <form class="row" data-id="searchForm">
+      <input type="search" data-id="query" placeholder="${t('searchHere')}" aria-label="${t('searchLabel')}" />
+      <button><span class="icon">${ICONS.search}</span>${t('search')}</button>
+    </form>
     <div class="grid" data-id="grid"></div>
     <p class="note" data-id="note"></p>
     <form class="row key" data-id="keyForm" hidden>
-      <input type="password" data-id="key" placeholder="YouTube Data API 키" aria-label="YouTube Data API 키" autocomplete="off" />
-      <button>저장</button>
+      <input type="password" data-id="key" placeholder="${t('keyLabel')}" aria-label="${t('keyLabel')}" autocomplete="off" />
+      <button>${t('save')}</button>
     </form>
   </section>
-  <footer class="foot">
-    <div class="keys">
-      <span><kbd>←</kbd> <kbd>→</kbd> 핸들</span><span><kbd>Space</kbd> + 방향: 드리프트, 놓으면 가속</span><span><kbd>Shift</kbd> 부스트</span>
-      <span><kbd>↓</kbd> 브레이크</span><span><kbd>Z</kbd> 아이템</span><span><kbd>P</kbd> 멈춤</span><span><kbd>V</kbd> AI가 본 화면</span><span><kbd>F</kbd> 전체 화면</span>
-    </div>
-  </footer>
+  <section class="panel green">
+    <h2><span class="icon">${ICONS.wheel}</span>${t('controls')}</h2>
+    ${controls()}
+    ${moreKeys()}
+  </section>
 </main>`;
 
 export class Menu {
   /**
    * @param root element that fills the page
-   * @param on { file(file), video({ id, title, by, at }) }
+   * @param on { file(file), video({ id, title, by, at }), language() }: language() after the player chose another one
    */
   constructor(root, on) {
     this.root = root;
     this.on = on;
-    root.innerHTML = LAYOUT;
+    root.innerHTML = layout();
     this.el = {};
     for (const n of root.querySelectorAll('[data-id]')) this.el[n.dataset.id] = n;
     this.found = null; // last search result
     const { el } = this;
-    el.length.value = localStorage.getItem(LENGTH) ?? '180';
-    if (!el.length.value) el.length.value = '180';
-    el.length.addEventListener('change', () => localStorage.setItem(LENGTH, el.length.value));
+    const stored = Number(localStorage.getItem(LENGTH));
+    this.#length(LENGTHS.includes(stored) ? stored : 180);
+    for (const b of root.querySelectorAll('[data-length]')) {
+      b.addEventListener('click', () => {
+        this.#length(Number(b.dataset.length));
+        localStorage.setItem(LENGTH, b.dataset.length);
+      });
+    }
+    for (const b of root.querySelectorAll('[data-lang]')) {
+      b.addEventListener('click', () => {
+        if (b.dataset.lang === lang()) return;
+        setLang(b.dataset.lang);
+        this.on.language();
+      });
+    }
     el.linkForm.addEventListener('submit', (e) => {
       e.preventDefault();
       this.#openLink(el.link.value);
@@ -105,7 +122,10 @@ export class Menu {
     this.#show(recentVideos().length ? 'recent' : 'picks');
   }
 
-  get lengthSec() { return Number(this.el.length.value); }
+  #length(seconds) {
+    this.lengthSec = seconds;
+    for (const b of this.root.querySelectorAll('[data-length]')) b.setAttribute('aria-pressed', String(Number(b.dataset.length) === seconds));
+  }
 
   /** A message above everything else, for example why a video could not be opened. */
   error(text) {
@@ -119,11 +139,12 @@ export class Menu {
   #openLink(text) {
     const v = parseYouTubeUrl(text);
     if (!v) {
-      this.error('YouTube 영상 주소가 아닙니다. 주소창에서 youtube.com/watch?v=… 또는 youtu.be/… 를 복사해 주세요.');
+      this.error(t('notYouTube'));
       return;
     }
-    const known = recentVideos().find((r) => r.id === v.videoId) ?? PRESETS.find((p) => p.id === v.videoId);
-    this.on.video({ id: v.videoId, title: known?.title ?? '', by: known?.by ?? '', at: v.startSeconds });
+    const known = recentVideos().find((r) => r.id === v.videoId);
+    const preset = PRESETS.some((p) => p.id === v.videoId);
+    this.on.video({ id: v.videoId, title: known?.title ?? (preset ? presetTitle(v.videoId) : ''), by: known?.by ?? '', at: v.startSeconds });
   }
 
   #paste = (e) => {
@@ -158,15 +179,15 @@ export class Menu {
     for (const b of this.root.querySelectorAll('[data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
     el.keyForm.hidden = true;
     if (tab === 'picks') {
-      this.#cards(PRESETS.filter((v) => !isBlocked(v.id)).map((v) => ({ ...v, small: v.road })));
-      this.#note('고속도로가 가장 쉽고, 산길은 굽이가 많아 어렵습니다. 앞유리 너머로 찍은 주행 영상이면 무엇이든 됩니다.');
+      this.#cards(PRESETS.filter((v) => !isBlocked(v.id)).map((v) => ({ ...v, title: presetTitle(v.id) })));
+      this.#note(t('picksNote'));
     } else if (tab === 'recent') {
       const list = recentVideos();
-      this.#cards(list.map((v) => ({ ...v, small: [v.by, v.at > 30 ? `${clockText(v.at)}부터 이어서` : ''].filter(Boolean).join(' · ') })));
-      this.#note(list.length ? '' : '아직 달려 본 YouTube 영상이 없습니다.');
+      this.#cards(list.map((v) => ({ ...v, small: [v.by, v.at > 30 ? t('from', clockText(v.at)) : ''].filter(Boolean).join(' · ') })));
+      this.#note(list.length ? '' : t('recentNone'));
     } else {
       this.#cards(this.found ?? []);
-      this.#note(this.found?.length ? '' : '찾은 영상이 없습니다. 다른 말로 찾아보세요.');
+      this.#note(this.found?.length ? '' : t('foundNone'));
     }
   }
 
@@ -174,14 +195,19 @@ export class Menu {
     this.el.grid.replaceChildren(...videos.map((v) => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'video';
-      card.innerHTML = '<span class="shot"><span class="tag" hidden></span></span><b class="name"></b><span class="by"></span>';
-      card.querySelector('.shot').style.backgroundImage = `url("${thumbnail(v.id)}"), linear-gradient(160deg, #2b356b, #12162a)`;
+      card.className = `video ${v.road ?? ''}`;
+      card.innerHTML = '<span class="shot"><span class="road" hidden></span><span class="tag" hidden></span></span><b class="name"></b><span class="by"></span>';
+      card.querySelector('.shot').style.backgroundImage = `url("${thumbnail(v.id)}"), linear-gradient(#7fd6ff 45%, #54c46a 46%)`;
       card.querySelector('.name').textContent = v.title || v.id;
-      card.querySelector('.by').textContent = v.small ?? v.by ?? '';
+      const by = card.querySelector('.by');
+      if (v.level) {
+        card.querySelector('.road').textContent = t(`roads.${v.road}`);
+        card.querySelector('.road').hidden = false;
+        by.innerHTML = `<span class="level l${v.level}">${[1, 2, 3].map((n) => `<i class="${n <= v.level ? 'on' : ''}">${ICONS.star}</i>`).join('')}${t('levels')[v.level]}</span>`;
+      } else by.textContent = v.small ?? v.by ?? '';
       const best = bestScore(`yt:${v.id}`);
       const tag = card.querySelector('.tag');
-      tag.textContent = best ? `최고 ${best.toLocaleString('ko-KR')}점` : v.seconds ? clockText(v.seconds) : '';
+      tag.textContent = best ? t('best', number(best)) : v.seconds ? clockText(v.seconds) : '';
       tag.hidden = !tag.textContent;
       card.addEventListener('click', () => this.on.video({ id: v.id, title: v.title, by: v.by ?? '', at: v.at ?? 0 }));
       return card;
@@ -209,7 +235,7 @@ export class Menu {
     e.preventDefault();
     this.el.keyForm.hidden = false;
     this.el.key.focus();
-    this.#note('Google Cloud에서 [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com)를 켜고 만든 API 키를 넣으세요. 무료이고, 키는 이 브라우저에만 저장됩니다.');
+    this.#note(t('keyHelp'));
   };
 
   async #search(text) {
@@ -217,13 +243,13 @@ export class Menu {
     this.error('');
     if (!apiKey()) {
       window.open(searchPage(text), '_blank', 'noopener');
-      this.#note('YouTube 검색을 새 탭에 열었습니다. 마음에 드는 영상의 주소를 복사해 이 화면에서 Ctrl+V 하세요. 여기서 바로 검색하려면 [API 키를 넣으세요](#key).');
+      this.#note(t('searchOpened'));
       return;
     }
     this.root.querySelector('[data-tab=found]').hidden = false;
     this.#show('found');
     this.el.grid.replaceChildren();
-    this.#note('찾는 중…');
+    this.#note(t('searching'));
     const asked = (this.asked = {});
     try {
       const found = await searchYouTube(text);
@@ -233,7 +259,7 @@ export class Menu {
     } catch (error) {
       if (this.asked !== asked) return;
       this.found = [];
-      this.#note(`${error.message} [키 바꾸기](#key)`);
+      this.#note(`${error.message} [${t('changeKey')}](#key)`);
     }
   }
 

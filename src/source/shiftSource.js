@@ -7,6 +7,7 @@
 
 import { DelayLine } from './delayLine.js';
 import { raceRate } from './rate.js';
+import { t } from '../ui/lang.js';
 
 const LEAD = 3.8; // s, normal delay
 const MAX_WAIT = 14; // s kept while the course is being measured
@@ -50,7 +51,7 @@ export class ShiftSource {
     this.layer.replaceChildren(this.canvas);
     [this.track] = this.stream.getVideoTracks();
     this.track.addEventListener('ended', () => { if (!this.disposed) this.onLost?.(); });
-    if (this.track.readyState === 'ended') throw new Error('탭 공유가 끝났습니다. 메뉴에서 다시 시작해 주세요.');
+    if (this.track.readyState === 'ended') throw new Error(t('shareEnded'));
     this.#setupSound();
   }
 

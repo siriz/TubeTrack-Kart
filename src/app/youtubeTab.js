@@ -3,25 +3,27 @@
 // Nothing is downloaded or stored: the game window sees what this tab shows, while it shows it.
 
 import { YouTubePlayer } from '../source/youtube.js';
+import { steps, why } from '../ui/guide.js';
+import { lang, t } from '../ui/lang.js';
 import { markBlocked, rememberVideo } from './videos.js';
 
 const TITLE_GONE = 2.5; // s after the start: the player has hidden the title and its controls
 const BAR_AND_FRAME = 72; // px a popup window needs above the page
 
-const LAYOUT = `
+const layout = () => `
 <div class="tube">
   <div class="tube-view"><div class="tube-frame"><div></div></div></div>
   <div class="tube-bar">
-    <div class="say"><b></b><small></small></div>
-    <button data-do="back">메뉴로</button>
-    <button data-do="go" class="primary" disabled>시작하기</button>
+    <div class="tube-steps"></div>
+    <div class="say"><b></b><small></small>${why()}</div>
+    <div class="tube-buttons"><button data-do="go" class="primary" disabled>${t('begin')}</button><button data-do="back">${t('toMenu')}</button></div>
   </div>
 </div>`;
 
 /** Why this browser cannot race YouTube videos, or '' when it can. */
 export function missingForYouTube() {
   const ok = navigator.mediaDevices?.getDisplayMedia && 'CropTarget' in window && 'MediaStreamTrackProcessor' in window && 'VideoEncoder' in window;
-  return ok ? '' : 'YouTube 영상으로 달리려면 PC용 Chrome이나 Edge 최신 버전이 필요합니다. 내 동영상 파일은 다른 브라우저에서도 됩니다.';
+  return ok ? '' : t('needChrome');
 }
 
 export class YouTubeTab {
@@ -36,7 +38,8 @@ export class YouTubeTab {
     this.lengthSec = lengthSec;
     this.onExit = onExit;
     this.playFrom = 0;
-    root.innerHTML = LAYOUT;
+    root.innerHTML = layout();
+    this.steps = root.querySelector('.tube-steps');
     this.frame = root.querySelector('.tube-frame');
     this.title = root.querySelector('.say b');
     this.text = root.querySelector('.say small');
@@ -44,9 +47,13 @@ export class YouTubeTab {
     this.back = root.querySelector('[data-do=back]');
     this.back.addEventListener('click', () => this.exit());
     this.player = new YouTubePlayer(this.frame.firstElementChild);
-    this.#say('영상을 불러오는 중…', '');
+    this.#step(0);
+    this.#say(t('loadingVideo'), '');
     this.#load();
   }
+
+  /** Lights up one of the three pictures: link, sharing, race. */
+  #step(n) { this.steps.innerHTML = steps(n); }
 
   #say(title, text, button = null, onClick = null) {
     this.title.textContent = title;
@@ -72,17 +79,19 @@ export class YouTubeTab {
   }
 
   #invite() {
+    this.#step(1);
     this.#say(
-      this.player.title || this.video.title || '준비됐습니다',
-      '재생 막대로 시작할 곳을 고를 수 있습니다. 시작하기를 누르고, 이어서 뜨는 창에서 이 탭의 공유를 허용해 주세요. 탭 오디오도 함께 켜 두세요.',
-      '시작하기',
+      this.player.title || this.video.title || t('ready'),
+      t('chooseStart'),
+      t('begin'),
       () => this.#share(),
     );
   }
 
   async #share() {
     this.go.disabled = true;
-    this.#say('이 탭의 공유를 허용해 주세요', '게임이 앞길을 읽으려면 이 탭의 화면이 필요합니다. 화면은 이 컴퓨터 안에서만 쓰입니다.');
+    this.#say(t('allowTitle'), t('allowText'));
+    this.root.querySelector('.tube').classList.add('asking');
     let stream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
@@ -98,10 +107,13 @@ export class YouTubeTab {
       console.warn('[youtube] sharing', error);
       const other = !!stream; // shared, but not this tab
       stream?.getTracks().forEach((t) => t.stop());
+      if (this.closed) return;
+      this.root.querySelector('.tube').classList.remove('asking');
       this.#invite();
-      this.text.textContent = other ? '다른 화면이 공유됐습니다. 다시 눌러 이 탭을 골라 주세요.' : '공유가 허용되지 않았습니다. 다시 눌러 이 탭의 공유를 허용해 주세요.';
+      this.text.textContent = other ? t('otherShared') : t('notShared');
       return;
     }
+    this.root.querySelector('.tube')?.classList.replace('asking', 'racing'); // a small bar: the player gets the room
     if (this.closed) {
       stream.getTracks().forEach((t) => t.stop());
       return;
@@ -120,8 +132,9 @@ export class YouTubeTab {
     };
     // The click may still count, unless the user took more than a few seconds to answer.
     if (!(navigator.userActivation?.isActive && this.#openGame())) {
-      this.#say('이제 게임 창을 여세요', '게임은 새 창에서 달립니다. 이 탭은 영상을 틀어 주는 곳이니 닫지 마세요.', '게임 창 열기', () => {
-        if (!this.#openGame()) this.text.textContent = '브라우저가 새 창을 막았습니다. 주소창 오른쪽의 팝업 차단 표시를 눌러 허용한 뒤 다시 눌러 주세요.';
+      this.#step(2);
+      this.#say(t('openTitle'), t('openText'), t('openGame'), () => {
+        if (!this.#openGame()) this.text.textContent = t('popupBlocked');
       });
     }
   }
@@ -151,11 +164,12 @@ export class YouTubeTab {
     const { availWidth, availHeight, availLeft = 0, availTop = 0 } = screen;
     const width = Math.floor(Math.min(availWidth, ((availHeight - BAR_AND_FRAME) * 16) / 9));
     const height = Math.floor((width * 9) / 16);
-    const popup = window.open('./play.html', 'ttk-game', `popup,width=${width},height=${height},left=${availLeft + Math.floor((availWidth - width) / 2)},top=${availTop}`);
+    const popup = window.open(`./play.html?lang=${lang()}`, 'ttk-game', `popup,width=${width},height=${height},left=${availLeft + Math.floor((availWidth - width) / 2)},top=${availTop}`);
     if (!popup) return false;
     this.popup = popup;
-    this.#say('게임 창에서 달리는 중', '이 탭은 영상을 틀어 주는 곳입니다. 게임이 끝날 때까지 닫지 마세요. 광고가 나오면 여기서 건너뛸 수 있습니다.', '게임 창 보기', () => popup.focus());
-    this.back.textContent = '그만하기';
+    this.#step(2);
+    this.#say(t('racingTitle'), t('racingText'), t('showGame'), () => popup.focus());
+    this.back.textContent = t('stop');
     this.watch = setInterval(() => this.#look(), 400);
     return true;
   }

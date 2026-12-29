@@ -31,27 +31,27 @@ async function init({ size: s, backend, modelUrl }) {
   frameH = Math.round((s * 9) / 16);
   padTop = Math.floor((s - frameH) / 2);
   pixels = new FramePixels(frameW, frameH);
-  post({ type: 'progress', message: '딥러닝 엔진 불러오는 중…' });
+  post({ type: 'progress', message: 'engine' });
   ort = await import('onnxruntime-web/webgpu');
   // Multi-threading needs cross-origin isolation, which would break the YouTube iframe.
   ort.env.wasm.numThreads = 1;
   ort.env.logLevel = 'error';
-  post({ type: 'progress', message: '차선 모델 불러오는 중…' });
+  post({ type: 'progress', message: 'model' });
   const response = await fetch(modelUrl);
-  if (!response.ok) throw new Error(`모델 파일을 찾지 못했습니다 (${modelUrl})`);
+  if (!response.ok) throw new Error(`model file not found (${modelUrl})`);
   const weights = new Uint8Array(await response.arrayBuffer());
   if (backend === 'webgpu') {
     const adapter = 'gpu' in navigator ? await navigator.gpu.requestAdapter().catch(() => null) : null;
-    if (!adapter) throw new Error('WebGPU를 사용할 수 없습니다');
+    if (!adapter) throw new Error('WebGPU is not available');
   }
-  post({ type: 'progress', message: backend === 'webgpu' ? 'GPU 가속 준비 중…' : 'CPU 모드 준비 중…' });
+  post({ type: 'progress', message: backend === 'webgpu' ? 'gpu' : 'cpu' });
   session = await ort.InferenceSession.create(weights, { executionProviders: [backend], graphOptimizationLevel: 'all' });
   input = new Float32Array(3 * size * size);
   const plane = size * size;
   for (let c = 0; c < 3; c++) input.fill((PAD - MEAN[c]) / STD[c], c * plane, (c + 1) * plane);
   tensor = new ort.Tensor('float32', input, [1, 3, size, size]);
   // Warm-up: the first run compiles shaders / allocates.
-  post({ type: 'progress', message: backend === 'webgpu' ? 'GPU 셰이더 준비 중…' : 'CPU 모드 준비 중…' });
+  post({ type: 'progress', message: backend === 'webgpu' ? 'shader' : 'cpu' });
   const out = await session.run({ images: tensor });
   for (const t of Object.values(out)) t.dispose?.();
   post({ type: 'ready', backend });

@@ -19,12 +19,13 @@ const BOOST_BARS = 3;
 const DRIFT_LEVELS = [0.55, 1.25, 2.1]; // s of good drifting for blue, orange, violet sparks
 const DRIFT_TURBO = [0.8, 1.4, 2.1]; // s of turbo they give
 export const ZONE_BEND = 1 / 170; // 1/m: bends sharper than this are drift zones
+// Names and missions are keys of ui/lang.js. No rival is red or yellow: those are the player's colours.
 export const RIVALS = [
-  { name: '번개', color: 0x2f7bff },
-  { name: '도토리', color: 0xff9d1e },
-  { name: '민트', color: 0x18c99a },
-  { name: '보라', color: 0x9a4dff },
-  { name: '모래', color: 0xe6c34a },
+  { name: 'bolt', color: 0x2f7bff },
+  { name: 'acorn', color: 0xff8a10 },
+  { name: 'mint', color: 0x18c99a },
+  { name: 'plum', color: 0x9a4dff },
+  { name: 'peach', color: 0xff7ac0 },
 ];
 export const ITEMS = ['turbo', 'magnet', 'shield', 'rocket'];
 
@@ -398,13 +399,14 @@ export class Race {
     }
   }
 
-  #crash(what, it = null) {
+  /** @param side where the thing hit was: −1 left, 1 right, 0 straight ahead */
+  #crash(what, it = null, side = Math.sign(it ? it.u - this.kart.u : 0)) {
     const { kart } = this;
     if (kart.safe > 0) return;
     if (kart.shield > 0) {
       kart.shield = 0;
       kart.safe = 1;
-      this.events.push({ type: 'shield' });
+      this.events.push({ type: 'shield', side });
       return;
     }
     if (kart.drift) this.#releaseDrift(false);
@@ -416,7 +418,7 @@ export class Race {
     this.combo = 0;
     this.crashes++;
     this.cleanTime = 0;
-    this.events.push({ type: 'crash', what, lost, item: it });
+    this.events.push({ type: 'crash', what, lost, item: it, side });
   }
 
   #points(n, combo) {
@@ -453,7 +455,7 @@ export class Race {
         const own = Math.abs(c.u) < 1.3 || Math.abs(kart.u) < 0.35;
         const careless = !own || kart.turbo > 0 || Math.abs(kart.vu) > 1.2;
         if (beside && careless && this.speed > 2 && du < touch - 0.12 && kart.y < 1.35 && kart.safe <= 0) {
-          this.#crash('car');
+          this.#crash('car', null, Math.sign(c.u - kart.u));
           // Pushed to the side with more room.
           kart.vu = 5 * (kart.u >= c.u ? 1 : -1);
         }
@@ -700,12 +702,12 @@ export class Race {
 
 function pickMissions(random) {
   const all = [
-    { kind: 'coin', need: 60, text: '코인 60개 모으기' },
-    { kind: 'pass', need: 5, text: '진짜 차 5대 추월하기' },
-    { kind: 'near', need: 2, text: '진짜 차 옆을 아슬아슬하게 2번' },
-    { kind: 'drift', need: 3, text: '주황 불꽃 드리프트 3번' },
-    { kind: 'clean', need: 40, text: '40초 동안 부딪히지 않기' },
-    { kind: 'line', need: 5, text: '코인 줄 5개 다 먹기' },
+    { kind: 'coin', need: 60 },
+    { kind: 'pass', need: 5 },
+    { kind: 'near', need: 2 },
+    { kind: 'drift', need: 3 },
+    { kind: 'clean', need: 40 },
+    { kind: 'line', need: 5 },
   ];
   const out = [];
   while (out.length < 3) {

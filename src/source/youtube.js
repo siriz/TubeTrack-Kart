@@ -1,6 +1,8 @@
 // YouTube URL parsing and IFrame Player API lifecycle.
 // Streaming only: the video is played through the official embed, never downloaded.
 
+import { t } from '../ui/lang.js';
+
 const ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
 /**
@@ -62,20 +64,15 @@ function loadIframeApi() {
     script.onerror = () => {
       apiPromise = null; // the next try loads it again
       script.remove();
-      reject(new Error('YouTube 플레이어를 불러오지 못했습니다. 인터넷 연결이나 광고 차단 프로그램을 확인해 주세요.'));
+      reject(new Error(t('playerLoad')));
     };
     document.head.append(script);
   });
   return apiPromise;
 }
 
-const ERRORS = {
-  2: '영상 주소가 올바르지 않습니다.',
-  5: 'YouTube 플레이어가 이 영상을 재생하지 못했습니다. 다른 영상을 골라 주세요.',
-  100: '삭제되었거나 비공개인 영상입니다.',
-  101: '올린 사람이 YouTube 밖에서는 재생하지 못하게 한 영상입니다. 다른 영상을 골라 주세요.',
-  153: 'YouTube가 이 페이지를 확인하지 못했습니다. 주소창이 https:// 또는 http://localhost 로 시작하는지, 추적 차단 확장 프로그램이 막고 있지 않은지 확인해 주세요.',
-};
+const KNOWN_ERRORS = [2, 5, 100, 101, 153];
+const errorText = (n) => (KNOWN_ERRORS.includes(n) ? t(`player.${n}`) : t('playerError', n));
 const PLAYING = 1;
 const ENDED = 0;
 
@@ -90,7 +87,7 @@ export class YouTubePlayer {
 
   /** Loads the video without starting it. Rejects if the player does not come up within timeoutMs. */
   async load(videoId, startSeconds = 0, timeoutMs = 20000) {
-    const YT = await withTimeout(loadIframeApi(), timeoutMs, 'YouTube 플레이어를 불러오지 못했습니다. 인터넷 연결이나 광고 차단 프로그램을 확인해 주세요.');
+    const YT = await withTimeout(loadIframeApi(), timeoutMs, t('playerLoad'));
     await withTimeout(new Promise((resolve) => {
       this.player = new YT.Player(this.element, {
         width: '100%',
@@ -107,10 +104,10 @@ export class YouTubePlayer {
         },
         events: {
           onReady: resolve,
-          onError: ({ data }) => this.onError?.({ message: ERRORS[data === 150 ? 101 : data] ?? `YouTube 오류 ${data}`, blocked: [100, 101, 150].includes(data) }),
+          onError: ({ data }) => this.onError?.({ message: errorText(data === 150 ? 101 : data), blocked: [100, 101, 150].includes(data) }),
         },
       });
-    }), timeoutMs, 'YouTube 플레이어가 준비되지 않았습니다. 잠시 뒤 다시 시도해 주세요.');
+    }), timeoutMs, t('playerSlow'));
   }
 
   play() {

@@ -6,7 +6,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TrackMesh } from './trackMesh.js';
 import { Particles, SpeedLines } from './effects.js';
+import { Fx } from './fx.js';
+import { Tag, groundRing, rimGeometry, rimMaterial, tagFont } from './tags.js';
 import { surfaceMaterial } from './assets.js';
+import { t } from '../ui/lang.js';
 import { RIVALS, ZONE_BEND } from './race.js';
 
 const VIEW = 125; // m
@@ -15,6 +18,9 @@ const DRIFT_COLORS = [[0.25, 0.65, 1.0], [1.0, 0.5, 0.08], [0.85, 0.25, 1.0]];
 const STEADY = { fall: 0 };
 const SMOKE = { glow: false, grow: 1.4, fall: -0.4 };
 const DUST = { glow: false, grow: 0.8, fall: 2 };
+const FIRE = { fall: -1.5, grow: 0.5 };
+const TURBO_COLORS = { drift: 0x8a5cff, bar: 0x25b4ff, item: 0xff9a1c, pad: 0x2fe6ff, jump: 0x7dff5c, rocketStart: 0xff6a1c };
+const PARTY = [0xff2f4b, 0xffd21f, 0x2fd05f, 0x1e9bff, 0x8b5cff, 0xffffff];
 const CAPACITY = { coin: 130, gem: 12, box: 20, cone: 60, barrier: 12, barrel: 12, pad: 8, ramp: 6 };
 
 export class RaceScene {
@@ -44,6 +50,10 @@ export class RaceScene {
     this.lines = new SpeedLines();
     this.scene.add(this.lines.mesh);
 
+    this.fx = new Fx(this.scene);
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.25 : 1; // less shaking and flashing
+    this.drift = { x: 0, z: 0 }; // speed over the ground: effects at the kart travel with it
+
     this.time = 0;
     this.light = 0.8;
     this.node = {};
@@ -70,12 +80,19 @@ export class RaceScene {
 
   // ───────────────────────────── setup ─────────────────────────────
 
-  attachModels(models) {
+  async attachModels(models) {
     this.models = models;
     this.kart = new KartView(models.kart, null);
     this.scene.add(this.kart.root);
     this.rivals = RIVALS.map((r) => new KartView(models.kart, r.color));
     for (const r of this.rivals) this.scene.add(r.root);
+    // The player: ring on the road, bright rim, a tag that never hides. The others: a name.
+    this.ring = groundRing();
+    this.scene.add(this.ring);
+    await tagFont(t('me') + RIVALS.map((r) => t(`rivals.${r.name}`)).join(''));
+    this.tag = new Tag(t('me'), '#ff2f4b', { rim: '#ffd21f', big: true });
+    this.names = RIVALS.map((r) => new Tag(t(`rivals.${r.name}`), `#${r.color.toString(16).padStart(6, '0')}`));
+    for (const n of [this.tag, ...this.names]) this.scene.add(n.sprite);
     this.items = {};
     for (const [kind, capacity] of Object.entries(CAPACITY)) {
       const geometry = models.items[kind];
@@ -308,7 +325,7 @@ export class RaceScene {
     this.time += dt;
     this.#react(race);
     this.shake = Math.max(0, this.shake - dt * 2.6);
-    const amp = 0.006 * this.shake * this.shake + (kart.rumble ? 0.0012 : 0);
+    const amp = this.calm * 0.0085 * this.shake * this.shake + (kart.rumble ? 0.0012 : 0);
     this.shakeX = amp * Math.sin(this.time * 61);
     this.shakeY = amp * Math.cos(this.time * 53);
     this.#aim(cal, pose);
@@ -336,6 +353,7 @@ export class RaceScene {
     this.shadows.count = this.shadowCount;
     this.shadows.instanceMatrix.needsUpdate = true;
     this.particles.update(dt);
+    this.fx.update(dt, this.camera);
     this.lines.update(dt, kart.turbo > 0 ? 1 : 0, this.cx, this.cy);
     this.renderer.render(this.scene, this.camera);
   }
@@ -398,6 +416,11 @@ export class RaceScene {
     for (const k in CAPACITY) count[k] = 0;
     for (const it of director.items) {
       if (!it.active) continue;
+      // A magnet at work: a glittering tail behind everything it pulls.
+      if (kart.magnet > 0 && !it.taken && (it.kind === 'coin' || it.kind === 'gem') && it.s - kart.s < 14 && it.s > kart.s && Math.random() < 0.35) {
+        course.at(it.s, it.u, this.node);
+        this.particles.emit(this.node.x, it.y + 0.45, -this.node.z, 0, 0.3, 0, 1, 0.35, 0.65, 0.16, 0.4, STEADY);
+      }
       const mesh = this.items[it.kind];
       const n = count[it.kind];
       if (n >= CAPACITY[it.kind]) continue;
@@ -451,7 +474,8 @@ export class RaceScene {
       course.at(r.s, r.u, this.node);
       this.rocket.position.set(this.node.x, 0.5, -this.node.z);
       this.rocket.rotation.set(0, -this.node.th, this.time * 9);
-      this.particles.emit(this.node.x, 0.5, -this.node.z, 0, 0.2, 0, 1, 0.55, 0.15, 0.3, 0.35, STEADY);
+      this.particles.emit(this.node.x, 0.5, -this.node.z, 0, 0.2, 0, 1, 0.55, 0.15, 0.45, 0.35, STEADY);
+      this.particles.emit(this.node.x, 0.5, -this.node.z, (Math.random() - 0.5), 0.6, (Math.random() - 0.5), 0.8, 0.8, 0.85, 0.35, 0.8, SMOKE);
     }
   }
 
@@ -462,8 +486,18 @@ export class RaceScene {
     this.kart.place(this.node, kart.y, kart.yaw, kart.roll, kart.spin, dt, race.wait ? 0 : speed, kart.steer + k * 12, this.time, kart.air);
     this.kart.state(kart, this.time);
     this.#shadow(x, z, 1.75 * (1 - Math.min(0.4, kart.y * 0.2)), 2.35 * (1 - Math.min(0.4, kart.y * 0.2)), th + kart.yaw);
+    this.drift.x = Math.sin(th) * (race.wait ? 0 : speed);
+    this.drift.z = -Math.cos(th) * (race.wait ? 0 : speed);
+    this.ring.position.set(x, 0.035, -z);
+    this.ring.rotation.y = -th;
+    this.ring.scale.set(2.5, 1, 3);
+    this.ring.material.uniforms.uTime.value = this.time;
+    const intro = race.phase === 'countdown' ? 1 : Math.max(0, 1 - race.clock / 4); // large until everyone knows
+    this.tag.place(x, 1.62 + kart.y + 0.05 * Math.sin(this.time * 5) + 0.12 * intro, -z, 0.4 + 0.3 * intro, race.phase === 'finished' ? 0 : 1);
+    this.fx.daze(x, 1.5 + kart.y, -z, Math.max(0, Math.min(1, kart.hit)), this.time);
+    this.fx.trail(x - Math.sin(th + kart.yaw) * 0.85, 0.24 + kart.y, -z + Math.cos(th + kart.yaw) * 0.85, th, kart.turbo > 0 ? 1 : 0, TURBO_COLORS[kart.turboWhy] ?? 0x2fe6ff, dt);
     const blink = kart.safe > 0 && kart.hit <= 0 && Math.floor(this.time * 14) % 2 === 0;
-    this.kart.root.visible = !blink;
+    this.kart.fade(blink ? 0.35 : 1); // see-through, but the bright rim stays: never lose sight of your own kart
     // Sparks and smoke from the rear wheels.
     const sin = Math.sin(th + kart.yaw);
     const cos = Math.cos(th + kart.yaw);
@@ -473,24 +507,31 @@ export class RaceScene {
       for (const side of [-0.55, 0.55]) {
         const px = x - sin * 0.75 + cos * side;
         const pz = z - cos * 0.75 - sin * side;
-        if (strong) this.particles.emit(px, 0.06, -pz, (Math.random() - 0.5) * 3 - sin * 2, 1.2 + 2 * Math.random(), -(Math.random() - 0.5) * 3 + cos * 2, c[0], c[1], c[2], 0.14, 0.3);
+        if (strong) this.particles.emit(px, 0.06, -pz, (Math.random() - 0.5) * 4 - sin * 2, 1.4 + 2.6 * Math.random(), -(Math.random() - 0.5) * 4 + cos * 2, c[0], c[1], c[2], 0.13 + 0.05 * kart.driftLevel, 0.34);
         if (Math.random() < 0.4) this.particles.emit(px, 0.1, -pz, (Math.random() - 0.5) * 0.8, 0.5, (Math.random() - 0.5) * 0.8, 0.3, 0.3, 0.32, 0.3, 0.45, SMOKE);
       }
     }
     if (kart.turbo > 0) {
       const px = x - sin * 0.95;
       const pz = z - cos * 0.95;
-      this.particles.emit(px + (Math.random() - 0.5) * 0.5, 0.32 + kart.y, -pz, -sin * 6, 0.4, cos * 6, 1, 0.55 + 0.3 * Math.random(), 0.15, 0.24, 0.24, STEADY);
+      for (let i = 0; i < 2; i++) this.particles.emit(px + (Math.random() - 0.5) * 0.7, 0.32 + kart.y, -pz, -sin * 6 + this.drift.x * 0.7, 0.4, cos * 6 + this.drift.z * 0.7, 1, 0.55 + 0.3 * Math.random(), 0.15, 0.3, 0.26, STEADY);
     }
     if (kart.rumble && Math.random() < 0.5) this.particles.emit(x, 0.05, -z, (Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2, 0.45, 0.42, 0.38, 0.25, 0.4, DUST);
     for (let i = 0; i < this.rivals.length; i++) {
       const r = race.rivals[i];
       const view = this.rivals[i];
-      view.root.visible = r.shown;
-      if (!r.shown) continue;
+      // A rival that falls behind would drive between the camera and the player: it fades out there.
+      const solid = Math.max(0, Math.min(1, (r.gap + 3.2) / 2));
+      view.root.visible = r.shown && solid > 0;
+      if (view.root.visible) view.fade(solid);
+      this.names[i].sprite.visible = false;
+      if (!view.root.visible) continue;
       course.at(r.s, r.u, this.node);
       view.place(this.node, 0, r.yaw, 0, r.out > 0 ? r.out * 7 : 0, dt, race.wait ? 0 : speed, r.yaw * 2, this.time + i, false);
       this.#shadow(this.node.x, this.node.z, 1.75, 2.35, this.node.th);
+      const far = r.s - race.pose.s;
+      if (r.gap > 1.5 && far < 55) this.names[i].place(this.node.x, 1.5, -this.node.z, 0.2 + 0.016 * far, Math.min(0.92, (55 - far) / 15));
+      if (r.out > 0.05 && Math.random() < 0.5) this.particles.emit(this.node.x, 0.5, -this.node.z, (Math.random() - 0.5) * 1.5, 1.2, (Math.random() - 0.5) * 1.5, 0.25, 0.24, 0.28, 0.4, 0.7, SMOKE);
     }
   }
 
@@ -562,28 +603,150 @@ export class RaceScene {
   /** One-off effects for what happened in this frame. */
   #react(race) {
     const { kart, course } = race;
+    if (!race.events.length) return;
     const P = this.particles;
+    const { fx, drift } = this;
+    course.at(kart.s, kart.u, this.node);
+    const { x: kx, z: kz, th } = this.node;
+    const cos = Math.cos(th);
+    const sin = Math.sin(th);
+    const y = 0.55 + kart.y;
+    /** A point beside (+ right) and ahead of the kart. */
+    const near = (side, ahead) => [kx + cos * side + sin * ahead, -(kz - sin * side + cos * ahead)];
+    const sparks = (x, py, z, n, force, r, g, b, size = 0.17, life = 0.5, how = undefined) => {
+      for (let i = 0; i < n; i++) P.emit(x, py, z, (Math.random() - 0.5) * force + drift.x, force * (0.15 + 0.55 * Math.random()), (Math.random() - 0.5) * force + drift.z, r, g, b, size, life, how);
+    };
+    const shake = (n) => { this.shake = Math.max(this.shake, n); };
     for (const e of race.events) {
-      if (e.type === 'coin' || e.type === 'gem' || e.type === 'box') {
-        course.at(e.item.s, e.item.u, this.node);
-        const n = e.type === 'coin' ? 5 : 16;
-        for (let i = 0; i < n; i++) {
-          const a = Math.random() * 6.28;
-          const [r, g, b] = e.type === 'coin' ? [1, 0.8, 0.2] : e.type === 'gem' ? [0.9, 0.4, 1] : [[1, 0.4, 0.4], [0.4, 1, 0.6], [0.4, 0.6, 1]][i % 3];
-          P.emit(this.node.x, 0.5 + kart.y, -this.node.z, Math.cos(a) * 1.8 + Math.sin(this.node.th) * race.speed, 1.4 + 2 * Math.random(), Math.sin(a) * 1.8 - Math.cos(this.node.th) * race.speed, r, g, b, 0.16, 0.45);
+      switch (e.type) {
+        case 'coin':
+        case 'gem':
+        case 'box': {
+          course.at(e.item.s, e.item.u, this.node);
+          const { x, z } = this.node;
+          if (e.type === 'coin') {
+            sparks(x, y, -z, 6, 3.4, 1, 0.8, 0.2, 0.16, 0.45);
+            fx.flash(x, y, -z, 0.7, 0xffc21a, drift, 0.22);
+          } else if (e.type === 'gem') {
+            sparks(x, y, -z, 22, 5, 0.9, 0.4, 1, 0.2, 0.6);
+            fx.flash(x, y, -z, 1.9, 0xc04bff, drift);
+            fx.ring(kx, 0.08, -kz, 2.2, 0xc04bff, drift);
+          } else {
+            fx.flash(x, y, -z, 2, 0x8b5cff, drift);
+            fx.scatter(x, y, -z, 20, [0x8b5cff, 0xb79bff, 0xffffff, 0xffd21f], { drift, speed: 4, up: 4.5, size: 0.17, life: 0.8 });
+            sparks(x, y, -z, 14, 5, 0.6, 0.6, 1, 0.18, 0.5);
+          }
+          break;
         }
-      } else if (e.type === 'crash' || e.type === 'smash') {
-        course.at(kart.s, kart.u, this.node);
-        for (let i = 0; i < 22; i++) P.emit(this.node.x, 0.4, -this.node.z, (Math.random() - 0.5) * 7 + Math.sin(this.node.th) * race.speed, 1 + 4 * Math.random(), (Math.random() - 0.5) * 7 - Math.cos(this.node.th) * race.speed, 1, 0.7, 0.3, 0.17, 0.5);
-        if (e.type === 'crash') this.shake = 1;
-        else this.shake = Math.max(this.shake, 0.45);
-      } else if (e.type === 'turbo') this.shake = Math.max(this.shake, 0.4);
-      else if (e.type === 'land' || e.type === 'bump') this.shake = Math.max(this.shake, 0.4);
-      else if (e.type === 'warp') this.lines.flash = 1;
-      else if (e.type === 'rocketHit') {
-        course.at(e.rival.s, e.rival.u, this.node);
-        for (let i = 0; i < 30; i++) P.emit(this.node.x, 0.6, -this.node.z, (Math.random() - 0.5) * 9, 5 * Math.random(), (Math.random() - 0.5) * 9, 1, 0.5, 0.15, 0.3, 0.6);
+        case 'gotItem':
+          fx.flash(kx, y + 0.3, -kz, 1.7, 0xffd21f, drift);
+          fx.ring(kx, 0.08, -kz, 2, 0xffd21f, drift);
+          break;
+        case 'use': this.#use(e.item, kx, kz, y, near); break;
+        case 'crash': {
+          const car = e.what === 'car';
+          const [x, z] = near(0.75 * e.side, car ? 0.5 : 0.8);
+          fx.star(x, 0.85, z, car ? 2.1 : 1.6, 0xff3a2a, drift);
+          fx.flash(x, 0.7, z, car ? 3.4 : 2.4, 0xffa040, drift);
+          fx.ring(kx, 0.08, -kz, car ? 4.4 : 3.2, 0xffb060, drift);
+          fx.scatter(x, 0.6, z, car ? 26 : 14, car ? [0xff2f4b, 0xffffff, 0xffd21f, 0x3a3f58] : [0xff6a10, 0xffffff, 0xff2f4b], { drift, speed: 5.5, up: 6, size: 0.17, life: 1 });
+          if (e.lost) fx.scatter(kx, 0.9, -kz, e.lost * 2, [0xffc21a, 0xffe06a], { drift, speed: 3.5, up: 6.5, size: 0.2, life: 1.1 });
+          sparks(x, 0.5, z, 34, 9, 1, 0.7, 0.3, 0.2, 0.55);
+          sparks(x, 0.35, z, 10, 3, 0.4, 0.38, 0.4, 0.6, 0.8, SMOKE);
+          shake(car ? 1.35 : 1.05);
+          this.kart.kick = 1;
+          break;
+        }
+        case 'smash': {
+          const [x, z] = near(0, 0.9);
+          fx.star(x, 0.7, z, 1.1, 0xff8a1c, drift);
+          fx.scatter(x, 0.5, z, 10, [0xff5a14, 0xffffff], { drift, speed: 5, up: 5, size: 0.15 });
+          sparks(x, 0.5, z, 16, 7, 1, 0.7, 0.3);
+          shake(0.45);
+          break;
+        }
+        case 'shield': {
+          const [x, z] = near(0.8 * e.side, 0.4);
+          fx.flash(x, 0.7, z, 2.8, 0x4fe0ff, drift);
+          fx.ring(kx, 0.6, -kz, 3, 0x6ff0ff, drift, { upright: true, th });
+          fx.ring(kx, 0.08, -kz, 3.6, 0x4fc8ff, drift);
+          fx.scatter(kx, 0.7, -kz, 30, [0x9ff2ff, 0x4fc8ff, 0xffffff], { drift, speed: 6, up: 4.5, size: 0.18, life: 0.9 });
+          shake(0.6);
+          break;
+        }
+        case 'bump': {
+          const [x, z] = near(0.65 * e.dir, 0.1);
+          fx.star(x, 0.6, z, 0.75, 0xff8a1c, drift);
+          sparks(x, 0.45, z, 16, 6, 1, 0.8, 0.35, 0.14, 0.4);
+          shake(0.5);
+          break;
+        }
+        case 'turbo': {
+          const color = TURBO_COLORS[e.why] ?? 0x2fe6ff;
+          const [x, z] = near(0, -0.9);
+          fx.ring(x, 0.55 + kart.y, z, e.why === 'jump' ? 1.4 : 2.3, color, { x: drift.x * 0.75, z: drift.z * 0.75 }, { upright: true, th });
+          fx.flash(x, 0.45 + kart.y, z, 1.3, color, drift, 0.25);
+          sparks(x, 0.4 + kart.y, z, 12, 5, ...new THREE.Color(color).toArray(), 0.2, 0.4);
+          shake(0.4);
+          break;
+        }
+        case 'driftLevel': {
+          const [x, z] = near(0, -0.75);
+          const [r, g, b] = DRIFT_COLORS[e.level - 1];
+          sparks(x, 0.15, z, 18, 5, r, g, b, 0.2, 0.4);
+          fx.ring(x, 0.08, z, 1.5, [0x40a6ff, 0xff8014, 0xd940ff][e.level - 1], drift, { life: 0.35 });
+          break;
+        }
+        case 'jump': fx.ring(kx, 0.08, -kz, 2, 0x7dff5c, { x: 0, z: 0 }); break;
+        case 'land':
+          for (const side of [-0.7, 0.7]) sparks(...((q) => [q[0], 0.1, q[1]])(near(side, -0.2)), 7, 3, 0.6, 0.57, 0.52, 0.4, 0.5, DUST);
+          fx.ring(kx, 0.06, -kz, 2.6, 0xffffff, drift, { life: 0.35 });
+          this.kart.kick = 0.7;
+          shake(0.45);
+          break;
+        case 'nearMiss': fx.ring(kx, 0.6, -kz, 2.6, 0xffd21f, drift, { upright: true, th }); break;
+        case 'warp': this.lines.flash = this.calm; break;
+        case 'rocketHit': {
+          course.at(e.rival.s, e.rival.u, this.node);
+          const { x, z } = this.node;
+          const big = 1 + 0.03 * Math.max(0, e.rival.gap); // readable from afar
+          fx.star(x, 0.9, -z, 2.3 * big, 0xff5a1c, drift);
+          fx.flash(x, 0.8, -z, 4 * big, 0xff8a2a, drift, 0.55);
+          fx.ring(x, 0.08, -z, 4.5 * big, 0xffa040, drift);
+          fx.scatter(x, 0.6, -z, 30, [e.rival.color, 0x3a3f58, 0xffffff, 0xffa040], { drift, speed: 7, up: 7, size: 0.2 * big, life: 1.1 });
+          sparks(x, 0.6, -z, 26, 9, 1, 0.5, 0.15, 0.35, 0.6);
+          sparks(x, 0.6, -z, 12, 4, 0.3, 0.28, 0.3, 0.9, 1, SMOKE);
+          break;
+        }
+        case 'finish':
+          for (const side of [-2.4, 0, 2.4]) {
+            const [x, z] = near(side, 3);
+            fx.scatter(x, 1.6, z, 50, PARTY, { drift, speed: 3.5, up: 5, size: 0.17, life: 3, paper: true, wide: 2 });
+          }
+          break;
+        default:
       }
+    }
+  }
+
+  /** The moment an item goes off; what lasts is drawn by KartView.state and the trails. */
+  #use(item, kx, kz, y, near) {
+    const { fx, drift } = this;
+    if (item === 'magnet') {
+      for (const [i, size] of [3.6, 2.6, 1.7].entries()) fx.ring(kx, 0.1 + 0.25 * i, -kz, size, 0xff4f9a, drift, { life: 0.5 + 0.12 * i });
+      fx.flash(kx, y, -kz, 2.2, 0xff4f9a, drift);
+    } else if (item === 'shield') {
+      fx.ring(kx, 0.08, -kz, 2.8, 0x4fe0ff, drift);
+      fx.flash(kx, y, -kz, 2.6, 0x4fe0ff, drift);
+      this.kart.pop = 0;
+    } else if (item === 'rocket') {
+      const [x, z] = near(0, 1.2);
+      fx.flash(x, 0.6, z, 2.2, 0xffa040, drift);
+      for (let i = 0; i < 14; i++) this.particles.emit(x, 0.5, z, (Math.random() - 0.5) * 3 + drift.x * 0.95, 0.8 * Math.random(), (Math.random() - 0.5) * 3 + drift.z * 0.95, 0.85, 0.85, 0.9, 0.3, 0.45, SMOKE);
+      this.shake = Math.max(this.shake, 0.45);
+    } else {
+      fx.flash(kx, y, -kz, 2, 0xff9a1c, drift, 0.3);
+      for (let i = 0; i < 24; i++) this.particles.emit(kx, 0.4, -kz, (Math.random() - 0.5) * 6 + drift.x * 0.92, 3 * Math.random(), (Math.random() - 0.5) * 6 + drift.z * 0.92, 1, 0.5, 0.1, 0.22, 0.4, FIRE);
     }
   }
 
@@ -610,12 +773,21 @@ class KartView {
     this.wheels = [];
     this.front = [];
     KartView.rest ??= surfaceMaterial();
+    // From behind a kart is mostly white and grey: a rival's colour tints those parts too.
     const own = color === null ? KartView.rest : surfaceMaterial({ vertexColors: false, color });
+    const rest = color === null ? KartView.rest : surfaceMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12) });
+    const rim = color === null ? rimMaterial(0xffe11f) : null;
+    this.paints = color === null ? [KartView.rest] : [own, rest];
     for (const part of model.parts) {
       const pivot = new THREE.Group();
       pivot.position.copy(part.at);
-      if (part.rest) pivot.add(new THREE.Mesh(part.rest, KartView.rest));
+      if (part.rest) pivot.add(new THREE.Mesh(part.rest, rest));
       if (part.paint) pivot.add(new THREE.Mesh(part.paint, own));
+      if (rim) {
+        const mesh = new THREE.Mesh(rimGeometry([part.rest, part.paint].filter(Boolean), 0.04), rim);
+        mesh.renderOrder = 2.2;
+        pivot.add(mesh);
+      }
       this.body.add(pivot);
       if (part.name.startsWith('Wheel')) {
         pivot.rotation.order = 'YXZ';
@@ -625,6 +797,8 @@ class KartView {
       else if (part.name === 'SteeringWheel') this.wheel = pivot;
     }
     this.angle = 0;
+    this.kick = 0; // 1 after a hit: the body squashes and springs back
+    this.pop = 1; // 0 when the shield goes up
     this.isPlayer = color === null;
     if (this.isPlayer) this.#extras();
   }
@@ -638,13 +812,26 @@ class KartView {
       this.body.add(mesh);
       return mesh;
     });
-    this.shield = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshPhysicalMaterial({ color: 0x6ad7ff, transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0, side: THREE.DoubleSide, depthWrite: false, emissive: 0x2aa6ff, emissiveIntensity: 0.5 }));
+    this.shield = new THREE.Mesh(new THREE.SphereGeometry(1.25, 32, 20), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: 'varying vec3 n, e, o; void main() { o = position; vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); e = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
+      fragmentShader: /* glsl */ `
+        varying vec3 n, e, o; uniform float uTime;
+        float hex(vec2 p) { p.x *= 1.1547; p.y += mod(floor(p.x), 2.0) * 0.5; p = abs(fract(p) - 0.5); return abs(max(p.x * 1.5 + p.y, p.y * 2.0) - 1.0); }
+        void main() {
+          float f = max(0.0, 1.0 - abs(dot(normalize(n), normalize(e))));
+          float cell = smoothstep(0.16, 0.02, hex(vec2(atan(o.z, o.x) * 2.6, o.y * 3.4)));
+          float sweep = 0.5 + 0.5 * sin(o.y * 4.0 - uTime * 5.0);
+          float k = 0.05 + f * f * 0.8 + cell * (0.08 + 0.2 * sweep);
+          gl_FragColor = vec4(vec3(0.25, 0.85, 1.0) * k + vec3(0.35) * f * f * f, 0.12 * k);
+        }`,
+    }));
     this.shield.position.y = 0.45;
-    this.shield.scale.set(0.95, 0.75, 1.1);
-    this.shield.renderOrder = 6;
+        this.shield.renderOrder = 6;
     this.shield.visible = false;
     this.root.add(this.shield);
-    this.magnet = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.035, 8, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5470, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.magnet = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.05, 8, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4f9a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.magnet.visible = false;
     this.root.add(this.magnet);
   }
@@ -655,12 +842,27 @@ class KartView {
     const buzz = air ? 0 : 0.004 * Math.sin(time * 71) * Math.min(1, speed / 6);
     this.body.position.y = buzz;
     this.body.rotation.set(air ? -0.12 : 0, 0, roll);
+    this.kick = Math.max(0, this.kick - 2.4 * dt);
+    const squash = this.kick * Math.cos((1 - this.kick) * 11);
+    this.body.scale.set(1 + 0.2 * squash, 1 - 0.32 * squash, 1 + 0.12 * squash);
+    this.pop = Math.min(1, this.pop + 3.2 * dt);
     this.angle -= (speed * dt) / 0.22;
     const turn = Math.max(-0.45, Math.min(0.45, steer * 0.35 - yaw * 0.6));
     for (const w of this.wheels) w.rotation.x = this.angle;
     for (const w of this.front) w.rotation.y = -turn;
     if (this.head) this.head.rotation.y = -turn * 0.9;
     if (this.wheel) this.wheel.rotation.z = -turn * 1.6;
+  }
+
+  /** 1 = solid, 0 = gone */
+  fade(opacity) {
+    for (const m of this.paints) {
+      if (m.transparent !== opacity < 1) {
+        m.transparent = opacity < 1;
+        m.needsUpdate = true;
+      }
+      m.opacity = opacity;
+    }
   }
 
   state(kart, time) {
@@ -674,6 +876,12 @@ class KartView {
     }
     this.shield.visible = kart.shield > 0 && (kart.shield > 2 || Math.floor(time * 8) % 2 === 0);
     this.magnet.visible = kart.magnet > 0;
+    if (this.shield.visible) {
+      const p = this.pop;
+      const s = p < 1 ? 1 + 0.35 * Math.sin(p * Math.PI * 1.5) - (1 - p) ** 2 : 1; // springs open
+      this.shield.scale.set(0.95 * s, 0.75 * s, 1.1 * s);
+      this.shield.material.uniforms.uTime.value = time;
+    }
     if (this.magnet.visible) {
       this.magnet.scale.setScalar(1.25 - ((time * 1.6) % 1) * 0.7);
       this.magnet.position.y = 0.3;

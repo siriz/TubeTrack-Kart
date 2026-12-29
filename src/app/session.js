@@ -12,6 +12,8 @@ import { Input } from '../ui/input.js';
 import { Sound } from '../ui/sound.js';
 import { DebugView } from '../ui/debugView.js';
 import { ICONS } from '../ui/icons.js';
+import { controls, moreKeys } from '../ui/guide.js';
+import { number, t } from '../ui/lang.js';
 import { saveScore } from './videos.js';
 
 const TURBO_RATE = 1.25;
@@ -40,7 +42,7 @@ export class Session {
         <canvas class="layer scene"></canvas>
         <canvas class="layer debug" hidden></canvas>
         <div class="layer hud" hidden></div>
-        <div class="layer cover" data-id="cover"><div class="card"><h2 data-id="coverTitle">준비 중</h2><p data-id="coverText"></p><div class="meter"><i data-id="meter"></i></div><p class="small" data-id="coverSmall"></p></div></div>
+        <div class="layer cover" data-id="cover"><div class="card"><h2 class="ribbon" data-id="coverTitle">${t('prepare')}</h2><p data-id="coverText"></p><div class="meter" data-id="coverMeter"><i data-id="meter"><span class="icon">${ICONS.kart}</span></i></div><p class="small" data-id="coverSmall"></p><div data-id="coverKeys">${controls()}</div><div class="buttons" data-id="coverButtons" hidden><button class="primary" data-do="resume">${t('resume')}</button><button data-do="menu">${t('toMenu')}</button></div><div data-id="coverMore" hidden>${moreKeys()}</div></div></div>
         <div class="layer result" data-id="result" hidden></div>
         <div class="corner" data-id="corner"></div>
       </div>`;
@@ -51,6 +53,8 @@ export class Session {
     this.canvas = root.querySelector('canvas.scene');
     this.hud = new Hud(root.querySelector('.hud'));
     this.debug = new DebugView(root.querySelector('canvas.debug'));
+    this.el.cover.querySelector('[data-do=resume]').addEventListener('click', () => this.pause(false));
+    this.el.cover.querySelector('[data-do=menu]').addEventListener('click', () => this.exit());
     this.debug.canvas.addEventListener('click', this.#pickVanishingPoint);
     this.input = new Input((code) => this.#key(code));
     this.sound = new Sound();
@@ -71,25 +75,26 @@ export class Session {
 
   /** Loads models and the road AI. The source is attached afterwards, when everything can start at once. */
   async prepare() {
-    this.#cover('준비 중', '카트와 트랙을 불러오는 중…', 0.1);
+    this.#cover(t('prepare'), t('loadModels'), 0.1);
     this.roadModel = new RoadModel(320);
     const [models, backend] = await Promise.all([
       loadModels(),
-      this.roadModel.init((message) => this.#cover('준비 중', message, 0.45)).catch((error) => {
+      this.roadModel.init((message) => this.#cover(t('prepare'), t(`load.${message}`), 0.45)).catch((error) => {
         console.warn('[session] no road AI', error);
         return null;
       }),
     ]);
     if (this.closed) return;
     this.scene = new RaceScene(this.canvas);
-    this.scene.attachModels(models);
+    await this.scene.attachModels(models);
+    if (this.closed) return this.scene.dispose();
     this.analysis = new Analysis(this.roadModel);
     if (!backend) this.analysis.modelOff = true;
     this.course = new Course();
     this.resize = new ResizeObserver(() => this.scene.setSize(this.stage.clientWidth, this.stage.clientHeight));
     this.resize.observe(this.stage);
     this.scene.setSize(this.stage.clientWidth, this.stage.clientHeight);
-    this.#cover('준비 중', '거의 다 됐습니다…', 0.9);
+    this.#cover(t('prepare'), t('almost'), 0.9);
     await this.scene.warmUp();
   }
 
@@ -98,12 +103,12 @@ export class Session {
     this.source = source;
     source.onFrame = (frame, t) => this.analysis.push(frame, t);
     source.wants = (t) => this.analysis.wants(t);
-    source.onLost = () => this.fail('탭 공유가 끝났습니다. 메뉴로 돌아가 다시 시작해 주세요.');
+    source.onLost = () => this.fail(t('shareEnded'));
     source.onError = (e) => this.fail(e.message);
     source.mute(this.muted);
     this.state = 'measure';
     this.measureFrom = performance.now();
-    this.#cover('길을 읽는 중', '', 0);
+    this.#cover(t('reading'), '', 0);
     this.stage.classList.add('reading');
     await source.scoutAhead();
     this.last = performance.now();
@@ -119,23 +124,23 @@ export class Session {
     if (this.paused) return;
     if (this.state === 'start') return; // the picture jumps to the starting point
     const dt = Math.min(0.12, real);
-    const t = this.source.tick(Math.min(1, real));
+    const at = this.source.tick(Math.min(1, real));
     const tl = this.analysis.timeline;
     if (this.state === 'measure') {
       this.#measure(tl);
-      if (this.debug.on) this.debug.draw(tl, null, null, t, this.#describe(tl), true);
+      if (this.debug.on) this.debug.draw(tl, null, null, at, this.#describe(tl), true);
       return;
     }
     const { race, source } = this;
-    tl.settle(t + 0.2);
+    tl.settle(at + 0.2);
     if (source.scoutEnded) race.endAt(tl.end - 0.25);
-    race.update(dt, t, this.input.read());
+    race.update(dt, at, this.input.read());
     const { kart } = race;
     source.setRate(kart.hit > 0.25 ? 0.65 : kart.turbo > 0 ? TURBO_RATE : kart.braking && race.phase === 'run' ? 0.85 : 1);
     this.scene.render(race, dt);
-    this.hud.update(race, source.shownRate, dt);
+    this.hud.update(race, source.shownRate, dt, this.input);
     this.sound.update(race);
-    if (this.debug.on) this.debug.draw(tl, this.course, race.pose, t, this.#describe(tl), false);
+    if (this.debug.on) this.debug.draw(tl, this.course, race.pose, at, this.#describe(tl), false);
     for (const e of race.events) if (e.type === 'finish') this.resultAt = now + 1800;
     if (this.resultAt && now > this.resultAt) {
       this.resultAt = 0;
@@ -145,10 +150,10 @@ export class Session {
       this.over = true;
       this.sound.quiet();
     }
-    if (source.waiting && source.lead < 0.6) this.#corner('YouTube가 영상을 불러오는 중입니다');
+    if (source.waiting && source.lead < 0.6) this.#corner(t('buffering'));
     if (now - (this.prunedAt ?? 0) > 5000) {
       this.prunedAt = now;
-      tl.prune(t - 8);
+      tl.prune(at - 8);
     }
   };
 
@@ -159,14 +164,14 @@ export class Session {
     if (source.waiting) {
       this.measureFrom = performance.now();
       this.waitFrom ??= this.measureFrom;
-      this.#cover('영상을 기다리는 중', 'YouTube 영상이 시작되면 길을 읽기 시작합니다.', 0.03,
-        this.measureFrom - this.waitFrom < STUCK_AFTER ? '광고가 나오면 YouTube 탭에서 건너뛸 수 있습니다.' : '오래 걸리면 YouTube 탭에서 영상이 재생되고 있는지 확인해 주세요.');
+      this.#cover(t('waiting'), t('waitingText'), 0.03,
+        this.measureFrom - this.waitFrom < STUCK_AFTER ? t('waitingAd') : t('waitingLong'));
       return;
     }
     if (!analysis.calibrated) {
       const waited = (performance.now() - this.measureFrom) / 1000;
-      this.#cover('길을 읽는 중', '카메라 각도와 속도를 자동으로 재고 있습니다.', 0.05 + 0.65 * analysis.progress,
-        waited < 12 ? '차가 달리기 시작하면 몇 초 안에 끝납니다. 직선 도로가 아니어도 됩니다.' : waited < HELP_AFTER ? '차가 서 있거나 화면이 멈춰 있으면 조금 더 걸립니다.' : 'V 키를 누른 뒤 길이 멀리 사라지는 점을 클릭하면 직접 맞출 수도 있습니다.');
+      this.#cover(t('reading'), t('readingText'), 0.05 + 0.65 * analysis.progress,
+        t('readTips')[waited < 12 ? 0 : waited < HELP_AFTER ? 1 : 2]);
       return;
     }
     this.readFrom ??= performance.now();
@@ -175,7 +180,7 @@ export class Session {
     const caughtUp = source.newest - tl.end < BEHIND || performance.now() - this.readFrom > BEHIND_MAX * 1000;
     const enough = have > lead + 0.4 && caughtUp;
     const moving = enough && tl.known[tl.indexAt(at)] && tl.speedAt(Math.min(tl.end - 0.3, at + 3), 0.3) > 2;
-    this.#cover(enough && !moving ? '곧 출발합니다' : '길을 읽는 중', enough && !moving ? '영상 속 차가 움직이면 바로 출발합니다.' : '앞길을 미리 재고 있습니다.', 0.7 + 0.3 * Math.min(1, have / (lead + 0.4)), '');
+    this.#cover(t(enough && !moving ? 'soon' : 'reading'), t(enough && !moving ? 'soonText' : 'readingAhead'), 0.7 + 0.3 * Math.min(1, have / (lead + 0.4)), '');
     if (!moving && !source.scoutEnded) return;
     this.state = 'start';
     tl.settle(at);
@@ -184,7 +189,6 @@ export class Session {
       this.stage.classList.remove('reading');
       this.el.cover.hidden = true;
       this.#newRace();
-      this.hud.showKeys(9);
       this.state = 'race';
     }, (error) => this.fail(error.message));
   }
@@ -209,28 +213,32 @@ export class Session {
     const box = this.el.result;
     box.innerHTML = `
       <div class="card">
-        <div class="place"><b></b><span>위</span></div>
+        <div class="place"><b></b><span></span></div>
         <div class="stars">${[0, 1, 2].map((i) => `<i class="${i < race.stars ? 'on' : ''}">${ICONS.star}</i>`).join('')}</div>
         <div class="final"></div><p class="record"></p>
         <dl></dl><ul class="hud-missions"></ul>
-        <div class="buttons">${more ? '<button class="primary" data-do="next">이어서 한 판 더 <kbd>Enter</kbd></button>' : ''}<button data-do="exit">메뉴로 <kbd>Esc</kbd></button></div>
+        <div class="buttons">${more ? `<button class="primary" data-do="next">${t('next')} <kbd>Enter</kbd></button>` : ''}<button data-do="exit">${t('toMenu')} <kbd>Esc</kbd></button></div>
       </div>`;
     box.querySelector('.place b').textContent = race.finalRank;
-    box.querySelector('.final').textContent = `${race.score.toLocaleString('ko-KR')}점`;
-    box.querySelector('.record').textContent = record ? (best ? `이 영상 최고 기록! (이전 ${best.toLocaleString('ko-KR')}점)` : '이 영상 첫 기록!') : `최고 기록 ${best.toLocaleString('ko-KR')}점`;
+    box.querySelector('.place span').textContent = t('place', race.finalRank)[0];
+    box.querySelector('.card').classList.toggle('win', race.finalRank === 1);
+    box.querySelector('.final').textContent = t('points', number(race.score));
+    box.querySelector('.record').textContent = record ? (best ? t('recordBefore', number(best)) : t('recordFirst')) : t('recordIs', number(best));
     const dl = box.querySelector('dl');
-    for (const [name, value] of [['코인', race.coins], ['진짜 차 추월', `${race.passed}대`], ['아슬아슬 추월', `${race.near}번`], ['최고 콤보', race.bestCombo], ['부딪힘', `${race.crashes}번`]]) {
+    for (const [name, value] of [['coins', race.coins], ['passed', race.passed], ['near', race.near], ['combo', race.bestCombo], ['crashes', race.crashes]]) {
       const dt = document.createElement('dt');
       const dd = document.createElement('dd');
-      dt.textContent = name;
+      dt.textContent = t(`stat.${name}`);
       dd.textContent = value;
-      dl.append(dt, dd);
+      const cell = document.createElement('div');
+      cell.append(dt, dd);
+      dl.append(cell);
     }
     box.querySelector('ul').replaceChildren(...race.missions.map((m) => {
       const li = document.createElement('li');
       li.className = m.done ? 'done' : '';
       li.innerHTML = `<span class="tick">${ICONS.check}</span><span class="what"></span><em></em>`;
-      li.querySelector('.what').textContent = m.text;
+      li.querySelector('.what').textContent = t(`mission.${m.kind}`, m.need);
       li.querySelector('em').textContent = m.done ? '+500' : `${Math.floor(m.have)}/${m.need}`;
       return li;
     }));
@@ -276,7 +284,7 @@ export class Session {
     this.muted = on;
     this.source?.mute(on);
     if (this.sound.on === on) this.sound.toggle();
-    this.#corner(on ? '소리 끔 (M)' : '소리 켬');
+    this.#corner(on ? t('soundOff') : t('soundOn'));
   }
 
   pause(on) {
@@ -286,7 +294,7 @@ export class Session {
     if (on) {
       this.source.pause();
       this.sound.quiet();
-      this.#cover('멈춤', 'Enter 또는 P: 계속하기', 1, 'Esc: 메뉴로 · V: AI가 본 화면 · M: 소리 · F: 전체 화면');
+      this.#cover(t('paused'), '', null);
     } else {
       this.source.resume();
       this.el.cover.hidden = true;
@@ -297,13 +305,20 @@ export class Session {
   /** Nothing is drawn while the window is out of sight, so the race waits. */
   #hidden = () => { if (document.hidden) this.pause(true); };
 
+  /** @param progress 0..1, or null for the pause screen */
   #cover(title, text, progress, small = '') {
     const set = (k, v) => { if (this.el[k].textContent !== v) this.el[k].textContent = v; };
     this.el.cover.hidden = false;
     set('coverTitle', title);
     set('coverText', text);
     set('coverSmall', small);
-    this.el.meter.style.width = `${Math.round(progress * 100)}%`;
+    const paused = progress === null;
+    this.el.coverMeter.hidden = paused;
+    this.el.coverMore.hidden = !paused;
+    this.el.coverButtons.hidden = !paused && this.state !== 'failed';
+    this.el.coverButtons.firstElementChild.hidden = !paused;
+    this.el.coverKeys.hidden = this.state === 'failed';
+    if (!paused) this.el.meter.style.width = `${Math.round(progress * 100)}%`;
   }
 
   #corner(text) {
@@ -317,7 +332,8 @@ export class Session {
     this.state = 'failed';
     this.sound.quiet();
     cancelAnimationFrame(this.raf);
-    this.#cover('계속할 수 없습니다', message, 1, 'Esc: 메뉴로');
+    this.#cover(t('failed'), message, 0);
+    this.el.coverMeter.hidden = true;
   }
 
   // ───────────────────────────── debug view ─────────────────────────────
@@ -328,9 +344,11 @@ export class Session {
     const c = tl.camAt(source.time);
     const out = this.info;
     out.length = 0;
-    out.push(`AI ${this.roadModel.backend === 'webgpu' ? 'GPU' : this.roadModel.backend === 'wasm' ? 'CPU' : '꺼짐'} ${s.modelMs.toFixed(0)}ms, 초당 ${s.modelHz.toFixed(1)}번 · 움직임 ${s.motionMs.toFixed(0)}ms, 초당 ${s.motionHz.toFixed(1)}번 · 화면 ${this.fps.toFixed(0)}fps`);
-    out.push(c ? `소실점 x ${c.vpX.toFixed(3)} 지평선 ${c.horizon.toFixed(3)} · 카메라 높이 ${c.height.toFixed(2)}m · 장면 전환 ${tl.cuts.reduce((n, x) => n + (x.sure ? 1 : 0), 0)}번` : `자동 보정 중 ${Math.round(analysis.progress * 100)}%`);
-    out.push(`앞서 읽은 길 ${source.lead > 90 ? '끝까지' : `${source.lead.toFixed(1)}초`} · 영상 속 속도 ${(tl.speedAt(source.time, 0.3) * 3.6).toFixed(0)}km/h${race ? ` · 진짜 차 ${race.traffic.count}대` : ''}`);
+    out.push(...t('ai', {
+      backend: { webgpu: 'GPU', wasm: 'CPU' }[this.roadModel.backend], modelMs: s.modelMs.toFixed(0), modelHz: s.modelHz.toFixed(1), motionMs: s.motionMs.toFixed(0), motionHz: s.motionHz.toFixed(1), fps: this.fps.toFixed(0),
+      cam: c && { x: c.vpX.toFixed(3), y: c.horizon.toFixed(3), h: c.height.toFixed(2) }, cuts: tl.cuts.reduce((n, x) => n + (x.sure ? 1 : 0), 0), progress: Math.round(analysis.progress * 100),
+      lead: source.lead > 90 ? null : source.lead.toFixed(1), speed: (tl.speedAt(source.time, 0.3) * 3.6).toFixed(0), cars: race ? race.traffic.count : null,
+    }));
     return out;
   }
 
@@ -342,7 +360,7 @@ export class Session {
     if (horizon < 0.15 || horizon > 0.85) return;
     const old = this.analysis.timeline.cal;
     this.analysis.setCamera({ vpX, horizon, f: old?.f ?? 0.5 / Math.tan((80 * Math.PI) / 360), hood: old?.hood ?? 1 });
-    this.#corner('소실점을 직접 맞췄습니다');
+    this.#corner(t('pointSet'));
   };
 
   // ───────────────────────────── end ─────────────────────────────

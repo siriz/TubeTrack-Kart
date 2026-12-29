@@ -2,43 +2,47 @@
 // countdown and the result. Reads the race's state; touches the page only where something changed.
 
 import { ICONS } from './icons.js';
+import { number, t } from './lang.js';
 
-const DRIFT_NAMES = ['', '파란 불꽃', '주황 불꽃!', '보라 불꽃!!'];
-const ITEM_NAMES = { turbo: '터보', magnet: '자석', shield: '방패', rocket: '로켓' };
-const LAYOUT = `
-  <div class="hud-rank"><b data-id="rank">1</b><span>위<i>/6</i></span></div>
+const KEYS_OFF = 'ttk.keysOff';
+const PAD = { left: '◀', right: '▶', drift: 'RB', boost: 'A', item: 'X', brake: 'B' }; // names on a gamepad
+const KEY = { left: '←', right: '→', drift: 'Space', boost: 'Shift', item: 'Z', brake: '↓' };
+const cap = (k) => `<kbd data-key="${k}">${KEY[k]}</kbd>`;
+const layout = () => `
+  <div class="hud-edge" data-id="edge"></div><div class="hud-edge hit" data-id="hit"></div>
+  <div class="hud-rank"><b data-id="rank">1</b><span><u data-id="rankTh"></u><i>/6</i></span></div>
   <div class="hud-order" data-id="order"></div>
   <div class="hud-time"><div class="hud-clock" data-id="clock">0:00</div><div class="hud-course"><i data-id="course"></i></div></div>
   <div class="hud-score">
     <div class="hud-points" data-id="score">0</div>
     <div class="hud-coins"><span class="icon">${ICONS.coin}</span><b data-id="coins">0</b></div>
-    <div class="hud-combo" data-id="combo" hidden><b data-id="comboN"></b><span>콤보</span><em data-id="comboX"></em><i data-id="comboBar"></i></div>
+    <div class="hud-combo" data-id="combo" hidden><b data-id="comboN"></b><span>${t('combo')}</span><em data-id="comboX"></em><i data-id="comboBar"></i></div>
   </div>
   <ul class="hud-missions" data-id="missions"></ul>
   <div class="hud-sign" data-id="sign" hidden><span class="icon">${ICONS.bend}</span><div><b data-id="signText"></b><small data-id="signSub"></small></div></div>
   <div class="hud-count" data-id="count" hidden></div>
   <div class="hud-pops" data-id="pops"></div>
-  <div class="hud-wait" data-id="wait" hidden><b data-id="waitText"></b><small>Shift 키를 연타하면 로켓 스타트</small><div class="hud-charge"><i data-id="charge"></i></div></div>
-  <div class="hud-item" data-id="item"><span class="icon" data-id="itemIcon"></span><small>Z</small></div>
+  <div class="hud-wait" data-id="wait" hidden><b data-id="waitText"></b><small>${t('charge')}</small><div class="hud-charge"><i data-id="charge"></i></div></div>
+  <div class="hud-item" data-id="item"><span class="icon" data-id="itemIcon"></span><small data-id="itemName"></small></div>
   <div class="hud-drive">
     <div class="hud-speed"><b data-id="speed">0</b><span>km/h</span></div>
     <div class="hud-bars"><i><u data-id="bar0"></u></i><i><u data-id="bar1"></u></i><i><u data-id="bar2"></u></i></div>
-    <small data-id="boostHint">Shift 부스트</small>
   </div>
   <div class="hud-keys" data-id="keys">
-    <span><kbd>←</kbd><kbd>→</kbd> 핸들</span><span><kbd>Space</kbd>+방향 드리프트, 놓으면 가속</span><span><kbd>Shift</kbd> 부스트</span><span><kbd>Z</kbd> 아이템</span><span><kbd>P</kbd> 멈춤</span><span><kbd>H</kbd> 도움말 숨김</span>
+    <span class="c-steer"><i>${cap('left')}${cap('right')}</i>${t('key.steer')}</span><span class="c-drift"><i>${cap('drift')}</i>${t('key.drift')}</span><span class="c-boost"><i>${cap('boost')}</i>${t('key.boost')}</span><span class="c-item"><i>${cap('item')}</i>${t('key.item')}</span><span class="c-brake"><i>${cap('brake')}</i>${t('key.brake')}</span><span class="c-pause"><i><kbd>P</kbd></i>${t('key.pause')}</span>
   </div>`;
 
 export class Hud {
   constructor(root) {
     this.root = root;
-    root.innerHTML = LAYOUT;
+    root.innerHTML = layout();
     this.el = {};
     for (const n of root.querySelectorAll('[data-id]')) this.el[n.dataset.id] = n;
     this.shown = new Map(); // element → last value written
     this.pops = [];
     this.score = 0;
-    this.keysUntil = 0;
+    this.caps = Object.fromEntries([...root.querySelectorAll('[data-key]')].map((n) => [n.dataset.key, { n, shown: '' }]));
+    this.keysOff = localStorage.getItem(KEYS_OFF) === '1';
   }
 
   reset(race) {
@@ -48,13 +52,16 @@ export class Hud {
     this.el.missions.replaceChildren(...race.missions.map((m) => {
       const li = document.createElement('li');
       li.innerHTML = `<span class="tick">${ICONS.check}</span><span class="what"></span><em></em>`;
-      li.querySelector('.what').textContent = m.text;
+      li.querySelector('.what').textContent = t(`mission.${m.kind}`, m.need);
       return li;
     }));
     this.el.order.replaceChildren(...[...race.rivals, null].map((r) => {
       const i = document.createElement('i');
       i.style.background = r ? `#${r.color.toString(16).padStart(6, '0')}` : '#ff2f4b';
-      if (!r) i.className = 'me';
+      if (!r) {
+        i.className = 'me';
+        i.textContent = t('me');
+      }
       return i;
     }));
   }
@@ -85,14 +92,18 @@ export class Hud {
     this.el[key].classList.toggle(name, on);
   }
 
-  update(race, rate, dt) {
+  /** @param input the Input: which keys are down, and whether a gamepad is used */
+  update(race, rate, dt, input) {
     this.root.hidden = false;
     const { kart } = race;
-    this.#text('rank', String(race.phase === 'finished' ? race.finalRank : race.rank));
+    const rank = race.phase === 'finished' ? race.finalRank : race.rank;
+    this.#text('rank', String(rank));
+    this.#text('rankTh', t('place', rank)[0]);
+    this.#class('rank', 'first', rank === 1);
     // Score counts up instead of jumping.
     this.score += (race.score - this.score) * Math.min(1, 9 * dt);
     if (race.score - this.score < 1) this.score = race.score;
-    this.#text('score', Math.floor(this.score).toLocaleString('ko-KR'));
+    this.#text('score', number(this.score));
     this.#text('coins', String(race.coins));
     const left = race.phase === 'countdown' ? race.lengthSec : race.timeLeft;
     this.#text('clock', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
@@ -102,7 +113,7 @@ export class Hud {
     this.#hide('combo', race.combo < 3);
     if (race.combo >= 3) {
       this.#text('comboN', String(race.combo));
-      this.#text('comboX', race.multiplier > 1 ? `점수 ×${race.multiplier}` : '');
+      this.#text('comboX', race.multiplier > 1 ? t('score', race.multiplier) : '');
       this.#style('comboBar', 'width', `${Math.round(Math.min(1, race.comboTime / 4) * 50) * 2}%`);
     }
 
@@ -113,7 +124,6 @@ export class Hud {
       this.#style(`bar${i}`, 'width', `${Math.round(v * 50) * 2}%`);
       this.#class(`bar${i}`, 'full', v >= 1);
     }
-    this.#class('boostHint', 'ready', kart.bars >= 1);
 
     this.#item(kart);
     this.#missions(race);
@@ -121,8 +131,8 @@ export class Hud {
     this.#countdown(race);
     this.#wait(race);
     for (const e of race.events) this.#event(e, race);
-    this.keysUntil -= dt;
-    this.#class('keys', 'gone', this.keysUntil <= 0);
+    this.#keys(race, input);
+    this.#edge(kart);
     this.root.classList.toggle('done', race.phase === 'finished');
   }
 
@@ -144,9 +154,10 @@ export class Hud {
     const key = `${show}${kart.roulette > 0}`;
     if (this.shown.get('itemKey') !== key) {
       this.shown.set('itemKey', key);
-      this.el.itemIcon.innerHTML = show ? ICONS[show] : '';
-      this.el.item.title = kart.item ? ITEM_NAMES[kart.item] : '';
+      this.el.itemIcon.innerHTML = ICONS[show || 'box'];
+      this.el.itemName.textContent = kart.item && kart.roulette <= 0 ? t(`items.${kart.item}`) : '';
     }
+    this.#class('item', 'rolling', kart.roulette > 0);
     this.#class('item', 'ready', !!kart.item && kart.roulette <= 0);
   }
 
@@ -154,7 +165,7 @@ export class Hud {
     const rows = this.el.missions.children;
     for (let i = 0; i < race.missions.length; i++) {
       const m = race.missions[i];
-      const text = m.done ? '완료' : `${Math.floor(m.have)}/${m.need}`;
+      const text = m.done ? t('done') : `${Math.floor(m.have)}/${m.need}`;
       const id = `m${i}`;
       if (this.shown.get(id) === text) continue;
       this.shown.set(id, text);
@@ -171,18 +182,18 @@ export class Hud {
     if (!on) return;
     this.#class('sign', 'left', b.dir < 0);
     this.#class('sign', 'now', b.now);
-    this.#text('signText', kart.drift === b.dir && race.zone === b.dir ? '드리프트 점수!' : b.now ? (b.dir < 0 ? '← + Space' : '→ + Space') : `${Math.round(b.distance / 5) * 5}m 앞 ${b.dir < 0 ? '왼쪽' : '오른쪽'}`);
-    this.#text('signSub', b.sharp ? '급커브 드리프트 구간' : '드리프트 구간');
+    this.#text('signText', kart.drift === b.dir && race.zone === b.dir ? t('bendGood') : b.now ? t('bendNow') : t('bendAhead', Math.round(b.distance / 5) * 5, b.dir < 0));
+    this.#text('signSub', b.sharp ? t('bendSharp') : t('bend'));
   }
 
   #countdown(race) {
     const c = race.clock;
-    const text = race.phase === 'countdown' ? String(Math.min(3, Math.ceil(-c))) : c < 0.9 && race.phase === 'run' ? '출발!' : '';
+    const text = race.phase === 'countdown' ? String(Math.min(3, Math.ceil(-c))) : c < 0.9 && race.phase === 'run' ? t('start') : '';
     this.#hide('count', !text);
     if (text && this.shown.get('count') !== text) {
       this.#text('count', text);
       const n = this.el.count;
-      n.classList.toggle('go', text === '출발!');
+      n.classList.toggle('go', text === t('start'));
       n.style.animation = 'none';
       void n.offsetWidth; // restart the pop animation
       n.style.animation = '';
@@ -193,29 +204,29 @@ export class Hud {
     const w = race.wait;
     this.#hide('wait', !w || w.time < 0.5 || race.phase !== 'run');
     if (!w) return;
-    this.#text('waitText', w.startsIn === null ? '신호 대기' : w.startsIn > 0.3 ? `${Math.ceil(w.startsIn)}초 뒤 출발!` : '출발!');
+    this.#text('waitText', w.startsIn === null ? t('light') : w.startsIn > 0.3 ? t('startsIn', Math.ceil(w.startsIn)) : t('start'));
     this.#style('charge', 'width', `${Math.round(w.charge * 50) * 2}%`);
   }
 
   #event(e, race) {
     switch (e.type) {
-      case 'driftLevel': this.pop(DRIFT_NAMES[e.level], `drift${e.level}`); break;
-      case 'driftBoost': this.pop(['', '드리프트 가속', '좋은 드리프트!', '완벽한 드리프트!'][e.level], `drift${e.level}`); break;
-      case 'turbo': if (e.why === 'rocketStart') this.pop('로켓 스타트!', 'big'); else if (e.why === 'bar') this.pop('부스트!', 'cool'); else if (e.why === 'pad') this.pop('가속 발판', 'cool'); break;
-      case 'empty': this.pop('부스트 부족', 'dim'); break;
-      case 'line': this.pop('코인 줄 완성! +50', 'gold'); break;
-      case 'gem': this.pop('젬! 코인 +5', 'gold'); break;
-      case 'gotItem': this.pop(`${ITEM_NAMES[e.item]} (Z)`, 'cool'); break;
-      case 'overtake': this.pop(e.over ? '진짜 차를 뛰어넘었다!' : '진짜 차 추월!', 'cool'); break;
-      case 'nearMiss': this.pop(e.over ? '뛰어넘기 묘기!' : '아슬아슬 추월!!', 'big'); break;
-      case 'crash': this.pop(e.lost ? `꽝! 코인 -${e.lost}` : '꽝!', 'bad'); break;
-      case 'shield': this.pop('방패가 막았다!', 'cool'); break;
-      case 'smash': this.pop('뚫고 지나감!', 'cool'); break;
-      case 'rocketHit': this.pop(`${e.rival.name} 명중!`, 'big'); break;
-      case 'gotPlace': this.pop(`${race.rank}위로!`, 'cool'); break;
-      case 'mission': this.pop(`미션 완료: ${e.mission.text} +500`, 'big'); break;
-      case 'warp': this.pop('새로운 길로!', 'cool'); break;
-      case 'finish': this.pop('도착!', 'big'); break;
+      case 'driftLevel': this.pop(t('spark')[e.level], `drift${e.level}`); break;
+      case 'driftBoost': this.pop(t('drifted')[e.level], `drift${e.level}`); break;
+      case 'turbo': if (e.why === 'rocketStart') this.pop(t('rocketStart'), 'big'); else if (e.why === 'bar') this.pop(t('boost'), 'cool'); else if (e.why === 'pad') this.pop(t('pad'), 'cool'); break;
+      case 'empty': this.pop(t('empty'), 'dim'); break;
+      case 'line': this.pop(t('line'), 'gold'); break;
+      case 'gem': this.pop(t('gem'), 'gold'); break;
+      case 'gotItem': this.pop(t('itemGot', t(`items.${e.item}`)), 'cool'); break;
+      case 'overtake': this.pop(t(e.over ? 'passOver' : 'pass'), 'cool'); break;
+      case 'nearMiss': this.pop(t(e.over ? 'nearOver' : 'near'), 'big'); break;
+      case 'crash': this.pop(t('crash'), 'bad'); if (e.lost) this.pop(t('lost', e.lost), 'dim'); this.#flash(); break;
+      case 'shield': this.pop(t('shielded'), 'cool'); break;
+      case 'smash': this.pop(t('smash'), 'cool'); break;
+      case 'rocketHit': this.pop(t('rocketHit', t(`rivals.${e.rival.name}`)), 'big'); break;
+      case 'gotPlace': this.pop(t('placeSay', race.rank), 'cool'); break;
+      case 'mission': this.pop(t('missionDone', t(`mission.${e.mission.kind}`, e.mission.need)), 'big'); break;
+      case 'warp': this.pop(t('warp'), 'cool'); break;
+      case 'finish': this.pop(t('finish'), 'big'); break;
       default:
     }
   }
@@ -231,9 +242,44 @@ export class Hud {
     while (box.children.length > 3) box.firstChild.remove();
   }
 
-  /** Shows the key help for some seconds (H switches it). */
-  showKeys(seconds) { this.keysUntil = seconds; }
-  toggleKeys() { this.keysUntil = this.keysUntil > 0 ? 0 : 1e9; }
+  /** The keys, always in sight: down = pressed, need = the one that helps right now. */
+  #keys(race, input) {
+    this.#class('keys', 'gone', this.keysOff);
+    if (this.keysOff) return;
+    const { kart, nextBend: b } = race;
+    const running = race.phase === 'run' && kart.hit <= 0;
+    const names = input.device === 'pad' ? PAD : KEY;
+    const bend = running && !race.wait && b?.now && !kart.drift ? b.dir : 0;
+    for (const k in this.caps) {
+      const need = k === 'drift' ? bend !== 0 : k === 'left' ? bend < 0 : k === 'right' ? bend > 0
+        : k === 'boost' ? running && (!!race.wait || (kart.bars >= 1 && kart.turbo <= 0)) : k === 'item' ? running && !!kart.item && kart.roulette <= 0 : false;
+      const c = this.caps[k];
+      const state = `${names[k]}|${input.lit[k] ? 'down' : need ? 'need' : ''}`;
+      if (c.shown === state) continue;
+      c.shown = state;
+      c.n.textContent = names[k];
+      c.n.className = state.split('|')[1];
+    }
+  }
+
+  /** H shows or hides the keys, also for the next race. */
+  toggleKeys() {
+    this.keysOff = !this.keysOff;
+    localStorage.setItem(KEYS_OFF, this.keysOff ? '1' : '0');
+  }
+
+  /** The rim of the screen glows in the colour of what is at work. */
+  #edge(kart) {
+    const kind = kart.turbo > 0 ? 'turbo' : kart.shield > 0 ? 'shield' : kart.magnet > 0 ? 'magnet' : '';
+    if (this.shown.get('edge') === kind) return;
+    this.shown.set('edge', kind);
+    this.el.edge.className = `hud-edge ${kind}`;
+  }
+
+  #flash() {
+    this.el.hit.getAnimations().forEach((a) => a.cancel());
+    this.el.hit.animate([{ opacity: 1 }, { opacity: 0.55, offset: 0.35 }, { opacity: 0 }], { duration: 650, easing: 'ease-out' });
+  }
 
   hide() { this.root.hidden = true; }
 }

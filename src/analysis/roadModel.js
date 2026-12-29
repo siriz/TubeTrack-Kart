@@ -43,7 +43,7 @@ export class RoadModel {
       } catch (error) {
         console.warn('[roadModel] WebGPU failed, using CPU', error);
         localStorage.setItem(GPU_BAD_KEY, '1');
-        onProgress?.('GPU를 쓸 수 없어 CPU로 준비합니다…');
+        onProgress?.('fallback');
       }
     }
     this.backend = await this.#start('wasm', CPU_INIT_TIMEOUT_MS, onProgress);
@@ -61,7 +61,7 @@ export class RoadModel {
         this.#stopWorker();
         reject(new Error(message));
       };
-      const timer = setTimeout(() => fail(`${backend} 준비 시간 초과`), timeoutMs);
+      const timer = setTimeout(() => fail(`${backend} took too long to get ready`), timeoutMs);
       worker.onmessage = ({ data }) => {
         if (data.type === 'progress') onProgress?.(data.message);
         else if (data.type === 'error') fail(data.message);
@@ -71,7 +71,7 @@ export class RoadModel {
           resolve(data.backend);
         }
       };
-      worker.onerror = (event) => fail(event.message || '워커 오류');
+      worker.onerror = (event) => fail(event.message || 'worker error');
       worker.postMessage({ type: 'init', size: this.size, backend, modelUrl });
     });
   }
@@ -96,7 +96,7 @@ export class RoadModel {
       const timer = setTimeout(() => {
         if (this.pending?.id !== id) return;
         this.pending = null;
-        reject(new Error('딥러닝 추론이 응답하지 않습니다'));
+        reject(new Error('the road model does not answer'));
       }, RUN_TIMEOUT_MS);
       this.pending = { id, resolve, reject, timer, t0: performance.now() };
       this.worker.postMessage({ type: 'run', id, t, frame }, [frame]);

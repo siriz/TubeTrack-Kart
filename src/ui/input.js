@@ -16,6 +16,9 @@ export class Input {
     this.taps = { boost: false, item: false };
     this.state = { steer: 0, drift: false, boost: false, brake: false, item: false };
     this.pad = { boost: false, item: false };
+    this.lit = { left: false, right: false, drift: false, brake: false, boost: false, item: false }; // for the picture of the keys
+    this.pressed = { boost: false, item: false };
+    this.device = 'keys'; // or 'pad': what was used last
     this.last = 0;
     addEventListener('keydown', this.#down);
     addEventListener('keyup', this.#up);
@@ -27,24 +30,27 @@ export class Input {
     if (e.altKey || e.metaKey || (e.ctrlKey && !e.code.startsWith('Control'))) return;
     const hold = HOLD[e.code];
     const tap = TAP[e.code];
+    if (hold || tap) this.device = 'keys';
     if (hold) {
       this.held[hold] = true;
       if (hold === 'left' || hold === 'right') this.last = hold === 'left' ? -1 : 1;
     } else if (tap) {
-      if (!e.repeat) this.taps[tap] = true;
+      if (!e.repeat) this.taps[tap] = this.pressed[tap] = true;
     } else if (e.repeat || !this.onKey(e.code)) return;
     e.preventDefault();
   };
 
   #up = (e) => {
     const hold = HOLD[e.code];
+    const tap = TAP[e.code];
     if (hold) this.held[hold] = false;
+    if (tap) this.pressed[tap] = false;
   };
 
   /** Everything up, e.g. when the window loses the focus. */
   release = () => {
     for (const k in this.held) this.held[k] = false;
-    for (const k in this.taps) this.taps[k] = false;
+    for (const k in this.taps) this.taps[k] = this.pressed[k] = false;
   };
 
   /** Call once per frame; the returned object is reused. */
@@ -58,14 +64,25 @@ export class Input {
     state.item = taps.item;
     taps.boost = taps.item = false;
     this.#gamepad(state);
+    const { lit, pressed, pad } = this;
+    lit.left = state.steer < 0;
+    lit.right = state.steer > 0;
+    lit.drift = state.drift;
+    lit.brake = state.brake;
+    lit.boost = pressed.boost || !!pad.boost;
+    lit.item = pressed.item || !!pad.item;
     return state;
   }
 
   #gamepad(state) {
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
-    if (!pad) return;
+    if (!pad) {
+      this.pad.boost = this.pad.item = false;
+      return;
+    }
     const b = (i) => pad.buttons[i]?.pressed;
     const x = Math.abs(pad.axes[0]) > 0.15 ? pad.axes[0] : (b(15) ? 1 : 0) - (b(14) ? 1 : 0);
+    if (x || pad.buttons.some((q) => q.pressed)) this.device = 'pad';
     if (x) state.steer = Math.max(-1, Math.min(1, x * 1.15));
     state.drift ||= b(5) || b(7);
     state.brake ||= b(1);

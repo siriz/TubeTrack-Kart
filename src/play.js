@@ -2,6 +2,7 @@
 // with the player (app/youtubeTab.js): the shared picture and the player's remote control.
 
 import './ui/style.css';
+import { t } from './ui/lang.js';
 import { Session } from './app/session.js';
 import { ShiftSource } from './source/shiftSource.js';
 
@@ -9,7 +10,7 @@ const root = document.getElementById('app');
 const game = window.opener?.ttkGame;
 
 if (game) start();
-else root.innerHTML = '<div class="alone"><p>이 창은 메뉴에서 YouTube 영상을 고르면 열립니다.</p><a class="button" href="./">메뉴로</a></div>';
+else root.innerHTML = `<div class="alone card"><p>${t('alone')}</p><a class="button" href="./">${t('toMenu')}</a></div>`;
 
 async function start() {
   document.title = `${game.title} - TubeTrack Kart`;

@@ -5,6 +5,7 @@
 // known exactly and the 3D scene drawn right after it belongs to the very same frame.
 
 import { raceRate } from './rate.js';
+import { t } from '../ui/lang.js';
 
 const LEAD = 4; // s, how far the scout drives ahead
 const MAX_WIDTH = 1920;
@@ -33,13 +34,13 @@ export class LocalSource {
     this.url = URL.createObjectURL(file);
     const opened = [this.main, this.scout].map((v) => new Promise((resolve, reject) => {
       v.onloadeddata = resolve;
-      v.onerror = () => reject(new Error('이 동영상 파일을 열 수 없습니다. MP4(H.264)나 WebM 파일을 써 주세요.'));
+      v.onerror = () => reject(new Error(t('fileBad')));
     }));
     this.main.src = this.url;
     this.scout.src = this.url;
     await Promise.all(opened);
     this.duration = Number.isFinite(this.main.duration) ? this.main.duration : 0;
-    if (this.duration && this.duration < 15) throw new Error('영상이 너무 짧습니다. 30초보다 긴 주행 영상을 골라 주세요.');
+    if (this.duration && this.duration < 15) throw new Error(t('fileShort'));
     if (startAt > 0 && startAt < this.duration - 30) await Promise.all([seek(this.main, startAt), seek(this.scout, startAt)]);
     this.layer.replaceChildren(this.canvas);
     this.#paint(this.scout);
