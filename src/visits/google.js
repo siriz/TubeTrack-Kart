@@ -8,6 +8,11 @@ const DENIED = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalizatio
 window.dataLayer = [];
 function gtag() { window.dataLayer.push(arguments); } // Google reads the arguments object itself, an array would not do
 
+// Google counts the time a page has the focus. This page never has it, so it goes by the page of the game.
+const gone = new AbortController();
+document.hasFocus = () => parent.document.hasFocus();
+for (const type of ['focus', 'blur']) parent.addEventListener(type, () => window.dispatchEvent(new Event(type)), { signal: gone.signal });
+
 /** Called once by visits.js. @returns { event(name, data), stop() } */
 window.count = ({ id, days, agreed, page }) => {
   gtag('consent', 'default', { ...DENIED, analytics_storage: 'granted' });
@@ -20,6 +25,7 @@ window.count = ({ id, days, agreed, page }) => {
   return {
     event: (name, data) => gtag('event', name, data),
     stop() {
+      gone.abort();
       window[`ga-disable-${id}`] = true; // Google's own switch
       for (const [name] of document.cookie.split('; ').map((c) => c.split('='))) {
         if (name.startsWith('_ga')) for (const at of ['', `;domain=${location.hostname}`]) document.cookie = `${name}=;path=/;max-age=0${at}`;
