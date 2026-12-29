@@ -129,3 +129,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 - onnxruntime-web: MIT License, Copyright (c) Microsoft Corporation
 - three: MIT License, Copyright (c) three.js authors
+
+## Driving footage in docs/images
+
+Frames from two datasets by aap9002 (Alan Prophett) on Hugging Face. They were cropped to remove the on-screen
+location data, vehicle number plates were blurred, and the game was drawn on top.
+
+- UK-Road-DashCam, MIT License: https://huggingface.co/datasets/aap9002/UK-Road-DashCam
+- Stereo-Road-Curvature-Dashcam, CC0 1.0: https://huggingface.co/datasets/aap9002/Stereo-Road-Curvature-Dashcam
